@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refresh++
+        app.openisland.integrations.BatteryState.refresh(this)
         IslandServices.sync(this)
     }
 

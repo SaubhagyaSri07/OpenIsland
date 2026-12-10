@@ -44,7 +44,7 @@ class SystemMonitor(private val context: Context) {
                 Intent.ACTION_BATTERY_CHANGED -> onBattery(intent)
                 Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
                     // ACTION_BATTERY_CHANGED follows shortly with the details.
-                    context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { onBattery(it) }
+                    BatteryState.refresh(context)?.let { onBattery(it) }
                 }
             }
         }
@@ -135,7 +135,12 @@ class SystemMonitor(private val context: Context) {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
-        ContextCompat.registerReceiver(context, batteryReceiver, batteryFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // These are protected system broadcasts (only Android itself can send them), so EXPORTED is safe.
+        // NOT_EXPORTED makes AndroidX add a custom permission on Android 8–12, and the system then
+        // refuses to deliver the battery state to us (seen in Firebase Test Lab on Android 11).
+        ContextCompat.registerReceiver(context, batteryReceiver, batteryFilter, ContextCompat.RECEIVER_EXPORTED)
+        // Read the current battery state straight away instead of waiting for the next change.
+        BatteryState.refresh(context)?.let { onBattery(it) }
 
         val audioFilter = IntentFilter().apply {
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
@@ -148,7 +153,7 @@ class SystemMonitor(private val context: Context) {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
-        ContextCompat.registerReceiver(context, screenReceiver, screenFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(context, screenReceiver, screenFilter, ContextCompat.RECEIVER_EXPORTED)
         updateLocked()
 
         audio.registerAudioDeviceCallback(deviceCallback, handler)
@@ -239,6 +244,28 @@ object BatteryState {
     val level = kotlinx.coroutines.flow.MutableStateFlow(-1)
     val charging = kotlinx.coroutines.flow.MutableStateFlow(false)
     val temperature = kotlinx.coroutines.flow.MutableStateFlow<Float?>(null)
+
+    /**
+     * Reads the sticky battery broadcast (no receiver needed) and updates the state.
+     * Lets the settings app and a freshly started island show the real level immediately.
+     */
+    fun refresh(context: Context): Intent? {
+        val intent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull() ?: return null
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (level >= 0 && scale > 0) {
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val charging = plugged != 0 &&
+                (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+            val temp = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                .takeIf { it != Int.MIN_VALUE }?.let { it / 10f }
+            update(level * 100 / scale, charging, temp)
+        }
+        return intent
+    }
 
     fun update(pct: Int, isCharging: Boolean, temp: Float?) {
         level.value = pct
