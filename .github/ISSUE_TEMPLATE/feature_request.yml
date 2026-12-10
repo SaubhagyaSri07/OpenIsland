@@ -1,0 +1,15 @@
+name: 💡 Idea or feature request
+description: Suggest something that would make OpenIsland better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      placeholder: "Show the next calendar event in the island…"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?

@@ -1,0 +1,207 @@
+package app.openisland.settings
+
+/** Visual theme of the island. DYNAMIC uses Material You wallpaper colours on Android 12+. */
+enum class IslandTheme(val label: String) {
+    DARK("Dark"), AMOLED("Pure black"), LIGHT("Light"), DYNAMIC("Material You"), CUSTOM("Custom colours")
+}
+
+/** Shape / decoration style. */
+enum class IslandStyle(val label: String) {
+    PILL("Pill"),
+    ROUNDED("Rounded rectangle"),
+    NOTCH("Notch (attached to top edge)"),
+    FLOATING("Floating with shadow"),
+    OUTLINE("Outlined")
+}
+
+/** Theme of the settings app itself. */
+enum class AppThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+enum class BurnInLevel(val label: String, val description: String) {
+    SUBTLE("Subtle", "Minimal dimming of persistent content."),
+    BALANCED("Balanced", "Gradual dimming of content and decorative effects."),
+    ENHANCED("Enhanced", "Earlier and more noticeable dimming.")
+}
+
+enum class IslandAlignment(val label: String) { LEFT("Left"), CENTER("Centre"), RIGHT("Right") }
+
+/** What the island shows when nothing is happening. */
+enum class IdleMode(val label: String) {
+    PILL("Small pill"), HIDDEN("Hidden"), CLOCK("Clock"), BATTERY("Battery"), CLOCK_BATTERY("Clock + battery")
+}
+
+enum class NotificationMode(val label: String) { COMPACT("Minimised pill"), EXPANDED("Expanded card") }
+
+enum class AppFilterMode(val label: String) { ALL_EXCEPT("All apps except selected"), ONLY_SELECTED("Only selected apps") }
+
+enum class VisualizerMode(val label: String) {
+    OFF("Off"), ANIMATED("Animated (no permission)"), REAL("Real audio (needs microphone permission)")
+}
+
+enum class HapticPattern(val label: String) {
+    OFF("Off"), TICK("Tick"), CLICK("Click"), HEAVY("Heavy click"), DOUBLE("Double"), LONG("Long buzz")
+}
+
+enum class Gesture(val label: String) {
+    TAP("Single tap"), DOUBLE_TAP("Double tap"), LONG_PRESS("Long press"),
+    SWIPE_DOWN("Swipe down"), SWIPE_UP("Swipe up"), SWIPE_LEFT("Swipe left"), SWIPE_RIGHT("Swipe right")
+}
+
+enum class GestureAction(val label: String, val needsAccessibility: Boolean = false) {
+    NONE("Do nothing"),
+    TOGGLE_EXPAND("Expand / collapse"),
+    OPEN_SOURCE_APP("Open the app behind the activity"),
+    QUICK_PANEL("Show quick panel"),
+    PLAY_PAUSE("Play / pause media"),
+    NEXT_TRACK("Next track"),
+    PREVIOUS_TRACK("Previous track"),
+    TOGGLE_FLASHLIGHT("Toggle flashlight"),
+    FLASHLIGHT_CARD("Flashlight card"),
+    VOLUME_CARD("Volume card"),
+    BRIGHTNESS_CARD("Brightness card"),
+    CYCLE_SOUND_MODE("Cycle Sound / Vibrate / Silent"),
+    WIDGET_CARD("Show widget"),
+    TIMER_CARD("Timer & stopwatch card"),
+    LAUNCH_APP("Launch an app"),
+    ASSISTANT("Launch assistant"),
+    SCREENSHOT("Take screenshot", needsAccessibility = true),
+    LOCK_SCREEN("Lock screen", needsAccessibility = true),
+    NOTIFICATION_SHADE("Open notification shade", needsAccessibility = true),
+    QUICK_SETTINGS("Open quick settings", needsAccessibility = true),
+    RECENTS("Recent apps", needsAccessibility = true),
+    HIDE_TEMPORARILY("Hide island for a while"),
+    DISMISS("Dismiss current activity")
+}
+
+/** Live-activity integrations. Order in [IslandSettings.integrationOrder] decides priority. */
+enum class Integration(val label: String, val description: String) {
+    MEDIA("Media player", "Music, podcasts and audiobooks with controls, artwork and progress"),
+    NAVIGATION("Navigation", "Turn-by-turn updates from Google Maps and other navigation apps"),
+    CALL("Calls", "Ongoing call indicator with duration"),
+    TIMER("Timers", "Built-in timer plus countdowns from Clock, workout apps and others"),
+    STOPWATCH("Stopwatch", "Built-in stopwatch plus stopwatches from other apps"),
+    RECORDER("Voice recording", "Recording indicator from recorder apps"),
+    PROGRESS("Progress", "Downloads, installs, uploads, copying"),
+    LIVE_UPDATES("Live updates", "Sports scores, deliveries, rides — ongoing updates from apps you pick"),
+    CHARGING("Charging", "Charging animation, level and status"),
+    FLASHLIGHT("Flashlight", "Indicator while the torch is on"),
+    AUDIO_DEVICE("Audio devices", "Headphones and speakers connecting"),
+    SOUND_MODE("Sound mode", "Ring / Vibrate / Silent changes"),
+    LOW_BATTERY("Battery alerts", "Low battery and fully charged alerts")
+}
+
+data class GestureBinding(val action: GestureAction, val appPackage: String? = null)
+
+data class IslandSettings(
+    // Master
+    val enabled: Boolean = true,
+    val onboardingDone: Boolean = false,
+
+    // Appearance
+    val theme: IslandTheme = IslandTheme.DARK,
+    val style: IslandStyle = IslandStyle.PILL,
+    val backgroundColor: Int = 0xFF000000.toInt(),
+    val accentColor: Int = 0xFF8AA4FF.toInt(),
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    val opacity: Float = 1f,
+    val borderEnabled: Boolean = false,
+    val borderWidthDp: Float = 1.5f,
+    val borderColor: Int = 0x66FFFFFF,
+    val useArtworkColors: Boolean = true,
+
+    // Geometry
+    val collapsedWidthDp: Float = 120f,
+    val collapsedHeightDp: Float = 34f,
+    val compactActivityWidthDp: Float = 200f,
+    val expandedWidthDp: Float = 360f,
+    val cornerRadiusDp: Float = 40f,
+    val expandedCornerRadiusDp: Float = 34f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    val alignment: IslandAlignment = IslandAlignment.CENTER,
+    val autoAlignCutout: Boolean = true,
+
+    // Motion
+    val animationSpeed: Float = 1f,
+    val bouncyAnimations: Boolean = true,
+
+    // Behaviour
+    val idleMode: IdleMode = IdleMode.PILL,
+    val hideInLandscape: Boolean = true,
+    val hideInFullscreen: Boolean = false,
+    val hiddenApps: Set<String> = emptySet(),
+    val hideDurationSec: Int = 30,
+    val collapseOnOutsideTouch: Boolean = true,
+    val autoCollapseSec: Int = 8,
+
+    // Haptics
+    val haptics: HapticPattern = HapticPattern.TICK,
+
+    // Gestures
+    val gestures: Map<Gesture, GestureBinding> = defaultGestures(),
+
+    // Notifications
+    val notificationsEnabled: Boolean = true,
+    val notificationMode: NotificationMode = NotificationMode.COMPACT,
+    val notificationPillSec: Int = 4,
+    val notificationCardSec: Int = 7,
+    val filterSilent: Boolean = true,
+    val filterOngoing: Boolean = true,
+    val notificationAppMode: AppFilterMode = AppFilterMode.ALL_EXCEPT,
+    val notificationApps: Set<String> = emptySet(),
+    val showNotificationContent: Boolean = true,
+    val showNotificationActions: Boolean = true,
+
+    // Integrations
+    val integrationEnabled: Map<Integration, Boolean> = Integration.entries.associateWith { true },
+    val integrationOrder: List<Integration> = Integration.entries.toList(),
+    val eventDurationSec: Float = 2.5f,
+    val chargingAnimationSec: Float = 3f,
+    val showWhileCharging: Boolean = false,
+    val lowBatteryThreshold: Int = 15,
+    val liveUpdateApps: Set<String> = DEFAULT_LIVE_APPS,
+    val ignoredMediaApps: Set<String> = emptySet(),
+    val visualizer: VisualizerMode = VisualizerMode.ANIMATED,
+    val volumeHud: Boolean = false,
+
+    // App
+    val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
+    val pureBlack: Boolean = false,
+
+    // Lock screen, media pill, burn-in
+    val showOnLockScreen: Boolean = false,
+    /** Seconds a paused media pill stays visible; -1 = until the app ends its session. */
+    val mediaCollapseDelaySec: Int = 30,
+    val burnInProtection: Boolean = true,
+    val burnInLevel: BurnInLevel = BurnInLevel.BALANCED,
+
+    // Tools
+    val timerPresetsMin: List<Int> = listOf(1, 5, 10, 25),
+    val flashlightStrength: Int = -1,
+    val widgetId: Int = -1,
+) {
+    fun isOn(i: Integration) = integrationEnabled[i] ?: true
+    fun gesture(g: Gesture) = gestures[g] ?: GestureBinding(GestureAction.NONE)
+
+    companion object {
+        val DEFAULT_LIVE_APPS = setOf(
+            "com.google.android.apps.maps",
+            "com.google.android.googlequicksearchbox", // Google app: live sports scores
+            "com.google.android.apps.recorder",
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.sec.android.app.clockpackage",
+            "com.gravl.app",
+        )
+
+        fun defaultGestures(): Map<Gesture, GestureBinding> = mapOf(
+            Gesture.TAP to GestureBinding(GestureAction.TOGGLE_EXPAND),
+            Gesture.DOUBLE_TAP to GestureBinding(GestureAction.NONE),
+            Gesture.LONG_PRESS to GestureBinding(GestureAction.OPEN_SOURCE_APP),
+            Gesture.SWIPE_DOWN to GestureBinding(GestureAction.QUICK_PANEL),
+            Gesture.SWIPE_UP to GestureBinding(GestureAction.DISMISS),
+            Gesture.SWIPE_LEFT to GestureBinding(GestureAction.NEXT_TRACK),
+            Gesture.SWIPE_RIGHT to GestureBinding(GestureAction.PREVIOUS_TRACK),
+        )
+    }
+}

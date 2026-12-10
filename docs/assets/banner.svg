@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B0B12"/>
+      <stop offset="0.55" stop-color="#141633"/>
+      <stop offset="1" stop-color="#2A1838"/>
+    </linearGradient>
+    <linearGradient id="art" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF7A59"/>
+      <stop offset="1" stop-color="#B14AED"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.8">
+      <stop offset="0" stop-color="#8AA4FF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#8AA4FF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-50%" width="140%" height="200%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="460" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="28" fill="url(#glow)"/>
+
+  <!-- Title -->
+  <text x="600" y="92" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="64" font-weight="800" fill="#FFFFFF" letter-spacing="-1.5">OpenIsland</text>
+  <text x="600" y="134" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="24" fill="#B8BCD6">A Dynamic Island for every Android phone — free, offline, no ads</text>
+
+  <!-- Idle pill -->
+  <g filter="url(#shadow)">
+    <rect x="120" y="200" width="150" height="44" rx="22" fill="#000"/>
+    <circle cx="246" cy="222" r="7" fill="#15151C"/>
+  </g>
+  <text x="195" y="282" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="16" fill="#8E92AA">Idle</text>
+
+  <!-- Music pill -->
+  <g filter="url(#shadow)">
+    <rect x="330" y="200" width="250" height="44" rx="22" fill="#000"/>
+    <rect x="344" y="209" width="26" height="26" rx="7" fill="url(#art)"/>
+    <g fill="#FF8A65">
+      <rect x="520" y="212" width="5" height="20" rx="2.5"/>
+      <rect x="530" y="206" width="5" height="32" rx="2.5"/>
+      <rect x="540" y="214" width="5" height="16" rx="2.5"/>
+      <rect x="550" y="209" width="5" height="26" rx="2.5"/>
+    </g>
+  </g>
+  <text x="455" y="282" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="16" fill="#8E92AA">Music</text>
+
+  <!-- Timer pill + charging bubble -->
+  <g filter="url(#shadow)">
+    <rect x="640" y="200" width="200" height="44" rx="22" fill="#000"/>
+    <circle cx="666" cy="222" r="10" fill="none" stroke="#FF9F0A" stroke-width="3"/>
+    <path d="M666 216 v6 l4 3" stroke="#FF9F0A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <text x="820" y="230" text-anchor="end" font-family="SF Mono, Menlo, Consolas, monospace" font-size="20" font-weight="700" fill="#FF9F0A">4:32</text>
+    <circle cx="872" cy="222" r="22" fill="#000"/>
+    <path d="M875 209 l-9 15 h7 l-3 12 l10 -16 h-7 z" fill="#34C759"/>
+  </g>
+  <text x="755" y="282" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="16" fill="#8E92AA">Timer + charging</text>
+
+  <!-- Notification card -->
+  <g filter="url(#shadow)">
+    <rect x="930" y="176" width="190" height="140" rx="30" fill="#000"/>
+    <circle cx="962" cy="212" r="16" fill="#3D5AFE"/>
+    <text x="962" y="218" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#fff">A</text>
+    <rect x="988" y="202" width="92" height="9" rx="4.5" fill="#FFFFFF"/>
+    <rect x="988" y="217" width="70" height="7" rx="3.5" fill="#6E7187"/>
+    <rect x="948" y="244" width="152" height="7" rx="3.5" fill="#B8BCD6"/>
+    <rect x="948" y="258" width="118" height="7" rx="3.5" fill="#B8BCD6"/>
+    <rect x="948" y="280" width="72" height="22" rx="11" fill="#8AA4FF"/>
+    <rect x="1026" y="280" width="74" height="22" rx="11" fill="#22222B"/>
+  </g>
+  <text x="1025" y="340" text-anchor="middle" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="16" fill="#8E92AA">Notifications</text>
+
+  <!-- Footer chips -->
+  <g font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="600">
+    <rect x="290" y="382" width="150" height="38" rx="19" fill="#1D1F35"/>
+    <text x="365" y="407" text-anchor="middle" fill="#C9CEF5">No subscription</text>
+    <rect x="456" y="382" width="140" height="38" rx="19" fill="#1D1F35"/>
+    <text x="526" y="407" text-anchor="middle" fill="#C9CEF5">No internet</text>
+    <rect x="612" y="382" width="120" height="38" rx="19" fill="#1D1F35"/>
+    <text x="672" y="407" text-anchor="middle" fill="#C9CEF5">No ads</text>
+    <rect x="748" y="382" width="162" height="38" rx="19" fill="#1D1F35"/>
+    <text x="829" y="407" text-anchor="middle" fill="#C9CEF5">Android 8 and up</text>
+  </g>
+</svg>

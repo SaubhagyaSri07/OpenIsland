@@ -1,0 +1,36 @@
+name: 🐞 Something isn't working
+description: Tell us what went wrong so it can be fixed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve OpenIsland! The quickest way to get a fix is to include a diagnostic report:
+        **OpenIsland → Diagnostics & support → Share diagnostic report.** It contains settings and status only, never your notification text.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead?
+      placeholder: "When I play music on Spotify, the island shows the wrong song…"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "e.g. Samsung Galaxy A54, Android 14"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenIsland version
+      description: Shown under OpenIsland → Backup & about
+      placeholder: "e.g. 1.0.12"
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report
+      description: Paste the shared report here (optional, but very helpful)
+      render: text

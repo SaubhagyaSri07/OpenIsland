@@ -1,0 +1,291 @@
+package app.openisland.island
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Build
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import app.openisland.core.IslandStore
+import app.openisland.settings.IslandAlignment
+import app.openisland.settings.IslandSettings
+import app.openisland.settings.IslandStyle
+import app.openisland.settings.SettingsRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** Gives a ComposeView living in a WindowManager window the owners Compose expects. */
+class OverlayLifecycleOwner : SavedStateRegistryOwner, ViewModelStoreOwner {
+    private val registry = LifecycleRegistry(this)
+    private val savedState = SavedStateRegistryController.create(this)
+    private val store = ViewModelStore()
+
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
+    override val viewModelStore: ViewModelStore get() = store
+
+    fun create() {
+        savedState.performRestore(null)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    fun destroy() {
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+    }
+
+    fun attach(view: View) {
+        view.setViewTreeLifecycleOwner(this)
+        view.setViewTreeSavedStateRegistryOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
+    }
+}
+
+/** Root view that reports touches outside the island and the back key. */
+@SuppressLint("ViewConstructor")
+private class IslandRootLayout(
+    context: Context,
+    private val onOutside: () -> Unit,
+    private val onBack: () -> Unit,
+    private val onInsets: (WindowInsets) -> Unit,
+) : FrameLayout(context) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutside()
+            return false
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            onBack()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        onInsets(insets)
+        return super.onApplyWindowInsets(insets)
+    }
+}
+
+/**
+ * Owns the overlay window. Works with either an application overlay (foreground service)
+ * or an accessibility overlay (draws above the status bar).
+ */
+class IslandWindowHost(private val context: Context, private val windowType: Int) {
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val owner = OverlayLifecycleOwner()
+    private var root: IslandRootLayout? = null
+    private var settingsJob: Job? = null
+    private var shiftJob: Job? = null
+    /** Burn-in protection: the window drifts by 1 dp around its spot every 90 s. */
+    private var shiftIndex = 0
+    private var focusable = false
+    private val density get() = context.resources.displayMetrics.density
+
+    val isAccessibilityOverlay: Boolean
+        get() = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+
+    private val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        windowType,
+        BASE_FLAGS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        title = "OpenIsland"
+        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+    }
+
+    fun attach() {
+        if (root != null) return
+        owner.create()
+        val layout = IslandRootLayout(
+            context,
+            onOutside = {
+                if (SettingsRepository.current.collapseOnOutsideTouch && IslandStore.expanded.value != null) {
+                    IslandStore.collapse()
+                }
+                setFocusable(false)
+            },
+            onBack = {
+                setFocusable(false)
+                IslandStore.collapse()
+            },
+            onInsets = { insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    IslandStore.statusBarVisible.value = insets.isVisible(WindowInsets.Type.statusBars())
+                }
+            }
+        )
+        owner.attach(layout)
+        val compose = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { IslandOverlay(host = this@IslandWindowHost) }
+        }
+        layout.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        root = layout
+        applyPosition(SettingsRepository.current)
+        runCatching { wm.addView(layout, params) }.onFailure {
+            root = null
+            owner.destroy()
+            throw it
+        }
+        IslandStore.overlayAttached.value = true
+        updateOrientation(context.resources.configuration)
+
+        settingsJob = IslandStore.scope.launch {
+            SettingsRepository.settings
+                .combine(IslandStore.landscape) { st, land ->
+                    PositionKey(st.offsetXDp, st.offsetYDp, st.alignment, st.autoAlignCutout, st.collapsedHeightDp, st.style, land)
+                }
+                .distinctUntilChanged()
+                .collect { applyPosition(SettingsRepository.current); update() }
+        }
+        shiftJob = IslandStore.scope.launch {
+            while (true) {
+                delay(90_000)
+                val s = SettingsRepository.current
+                val next = if (s.burnInProtection) (shiftIndex + 1) % SHIFTS.size else 0
+                if (next != shiftIndex) {
+                    shiftIndex = next
+                    applyPosition(s)
+                    update()
+                }
+            }
+        }
+    }
+
+    private data class PositionKey(
+        val x: Float, val y: Float, val alignment: IslandAlignment, val auto: Boolean,
+        val height: Float, val style: IslandStyle, val landscape: Boolean,
+    )
+
+    fun detach() {
+        settingsJob?.cancel()
+        shiftJob?.cancel()
+        root?.let { runCatching { wm.removeViewImmediate(it) } }
+        root = null
+        owner.destroy()
+        IslandStore.overlayAttached.value = false
+    }
+
+    fun updateOrientation(config: Configuration) {
+        IslandStore.landscape.value = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+
+    /** Temporarily make the window focusable so a reply text field can open the keyboard. */
+    fun setFocusable(value: Boolean) {
+        if (focusable == value) return
+        focusable = value
+        params.flags = if (value) {
+            (BASE_FLAGS and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv())
+        } else BASE_FLAGS
+        params.softInputMode = if (value) {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        } else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        update()
+    }
+
+    /** Hide the window briefly (e.g. so it isn't captured in a screenshot). */
+    fun setVisible(visible: Boolean) {
+        root?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun update() {
+        root?.let { runCatching { wm.updateViewLayout(it, params) } }
+    }
+
+    private fun applyPosition(s: IslandSettings) {
+        val pillH = (s.collapsedHeightDp * density).toInt()
+        val screenW = screenWidth()
+        val cutout = if (s.autoAlignCutout) topCutout() else null
+
+        var x = (s.offsetXDp * density).toInt()
+        var y: Int
+        if (cutout != null && !IslandStore.landscape.value) {
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x += cutout.centerX() - screenW / 2
+            y = (cutout.centerY() - pillH / 2).coerceAtLeast(0)
+        } else {
+            params.gravity = Gravity.TOP or when (s.alignment) {
+                IslandAlignment.LEFT -> Gravity.START
+                IslandAlignment.CENTER -> Gravity.CENTER_HORIZONTAL
+                IslandAlignment.RIGHT -> Gravity.END
+            }
+            if (s.alignment != IslandAlignment.CENTER) x += (12 * density).toInt()
+            val statusBar = statusBarHeight()
+            y = ((statusBar - pillH) / 2).coerceAtLeast((2 * density).toInt())
+        }
+        if (s.style == IslandStyle.NOTCH) y = 0
+        y += (s.offsetYDp * density).toInt()
+        val (dx, dy) = SHIFTS[shiftIndex]
+        params.x = x + (dx * density).toInt()
+        params.y = (y + (dy * density).toInt()).let { if (s.style == IslandStyle.NOTCH) it.coerceAtLeast(0) else it }
+    }
+
+    private fun screenWidth(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wm.currentWindowMetrics.bounds.width()
+        else context.resources.displayMetrics.widthPixels
+
+    private fun statusBarHeight(): Int {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) context.resources.getDimensionPixelSize(id) else (24 * density).toInt()
+    }
+
+    private fun topCutout(): Rect? {
+        val cutout = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> wm.currentWindowMetrics.windowInsets.displayCutout
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> root?.rootWindowInsets?.displayCutout
+            else -> null
+        } ?: return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val limit = 200 * density
+        return cutout.boundingRects.filter { it.top <= 4 && it.bottom < limit && !it.isEmpty }.minByOrNull { it.top }
+    }
+
+    companion object {
+        private val SHIFTS = arrayOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1, 1 to -1)
+        private const val BASE_FLAGS =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+    }
+}
