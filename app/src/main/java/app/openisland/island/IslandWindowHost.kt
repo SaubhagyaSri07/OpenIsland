@@ -194,7 +194,15 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     fun onIslandPlaced(l: Int, t: Int, r: Int, b: Int) {
         islandBoundsInWindow = Rect(l, t, r, b)
         scheduleTouchUpdate()
+        // Single window: after the window shrinks back to fit the island, Android can leave it where
+        // the bigger window started (far left) until the next change. Ask for placement once more
+        // whenever the fitted size changes.
+        if (!split && _mode.value == WindowMode.TIGHT && (r - l) != lastTightWidth) {
+            lastTightWidth = r - l
+            root?.post { update() }
+        }
     }
+    private var lastTightWidth = -1
 
     private fun scheduleTouchUpdate() {
         if (!split || touchRoot == null || touchUpdatePosted) return
@@ -255,6 +263,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         if (_mode.value == mode && root != null) return
         _mode.value = mode
         if (split) return
+        lastTightWidth = -1
         applySize(SettingsRepository.current)
         update()
     }

@@ -114,6 +114,8 @@ run_mode() {
   sleep 4
   adb shell input keyevent HOME
   sleep 3
+  # Auto-collapse off while checking open cards (it has its own check later).
+  drv --es cmd autocollapse --es sec 0
 
   local s
   s=$(state idle)
@@ -236,6 +238,7 @@ run_features() {
   mkdir -p "$DIR"
   echo "" >> "$SUMMARY"; echo "### Gestures, shortcuts and other features" >> "$SUMMARY"
   home
+  drv --es cmd autocollapse --es sec 0
   local s cx cy before after
 
   # --- gestures on the compact island, with music playing
@@ -271,10 +274,12 @@ run_features() {
   # --- an open card closes by itself after 3 s (default)
   s=$(state ac0)
   read -r cx cy <<< "$(island_centre "$s")"
+  drv --es cmd autocollapse --es sec 3; sleep 0.5
   tap "$cx" "$cy"; sleep 1
   expect "$(state ac_open)" expanded Activity "tap opens the music card"
   sleep 3.5
   expect "$(state ac_closed)" expanded none "an open card closes by itself after 3 s"
+  drv --es cmd autocollapse --es sec 0
 
   # --- paging inside the open island
   drv --es cmd stop; sleep 0.5

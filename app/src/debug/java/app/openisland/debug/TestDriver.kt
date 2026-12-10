@@ -72,6 +72,7 @@ class TestDriver : BroadcastReceiver() {
             "stopwatch" -> Tools.startStopwatch()
             "stopwatch_reset" -> { Tools.pauseStopwatch(); Tools.resetStopwatch() }
             "hide_in_fullscreen" -> SettingsRepository.update { it.copy(hideInFullscreen = intent.getStringExtra("on") == "true") }
+            "autocollapse" -> SettingsRepository.update { it.copy(autoCollapseSec = (intent.getStringExtra("sec") ?: "0").toInt()) }
             "notify" -> postMessage(app)
             "reply" -> replyToCurrent(intent.getStringExtra("text") ?: "ok")
             "replied" -> {
