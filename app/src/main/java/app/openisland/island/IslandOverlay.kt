@@ -419,7 +419,11 @@ private fun Modifier.islandGestures(s: IslandSettings, expanded: Boolean): Modif
             }
             val held = (SystemClock.uptimeMillis() - down.uptimeMillis)
             val d = last - down.position
-            if (childScrolled || held >= longPressMs || maxOf(abs(d.x), abs(d.y)) < threshold) return@awaitEachGesture
+            val far = maxOf(abs(d.x), abs(d.y)) >= threshold
+            if (far && (childScrolled || held >= longPressMs)) {
+                app.openisland.core.EventLog.log("swipe ${d.x.toInt()},${d.y.toInt()} px left to ${if (childScrolled) "the card" else "long press"}")
+            }
+            if (childScrolled || held >= longPressMs || !far) return@awaitEachGesture
             app.openisland.core.EventLog.log("swipe ${d.x.toInt()},${d.y.toInt()} px" + if (expanded) " (open)" else "")
             val g = if (abs(d.y) > abs(d.x)) {
                 if (d.y < 0) Gesture.SWIPE_UP else Gesture.SWIPE_DOWN

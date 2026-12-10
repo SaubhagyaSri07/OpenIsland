@@ -240,13 +240,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
                 setFocusable(false)
                 IslandStore.collapse()
             },
-            onInsets = { insets ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val sb = insets.isVisible(WindowInsets.Type.statusBars())
-                    if (sb != IslandStore.statusBarVisible.value) app.openisland.core.EventLog.log("status bar ${if (sb) "shown" else "hidden"}")
-                    IslandStore.statusBarVisible.value = sb
-                }
-            },
+            onInsets = { _ -> recheckStatusBar(assumeShown = false) },
             onSystemCancel = { x, y, dx, dy -> onSystemTookSwipe(x, y, dx, dy) },
         )
         owner.attach(layout)
@@ -282,8 +276,9 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
                 }
             }
             while (true) {
-                delay(2000)
-                if (!IslandStore.statusBarVisible.value) recheckStatusBar(assumeShown = false)
+                delay(1500)
+                // Only needed for "hide in full screen"; one cheap system call.
+                if (SettingsRepository.current.hideInFullscreen || !IslandStore.statusBarVisible.value) recheckStatusBar(assumeShown = false)
             }
         }
         shiftJob = IslandStore.scope.launch {
@@ -318,22 +313,14 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
      * back, so re-check when the foreground app changes and every couple of seconds while hidden.
      */
     private fun recheckStatusBar(assumeShown: Boolean) {
-        val r = root ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        r.requestApplyInsets()
-        if (assumeShown) {
-            // A new app is in front: show the island; if that app is full screen, the insets update
-            // that follows hides it again.
-            IslandStore.statusBarVisible.value = true
-        } else {
-            val fresh = runCatching { wm.currentWindowMetrics.windowInsets.isVisible(WindowInsets.Type.statusBars()) }.getOrNull()
-            if (app.openisland.BuildConfig.DEBUG) {
-                app.openisland.core.EventLog.log("status bar recheck: wm=$fresh view=${r.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars())}")
-            }
-            if (fresh == true) {
-                app.openisland.core.EventLog.log("status bar shown (recheck)")
-                IslandStore.statusBarVisible.value = true
-            }
+        // The overlay's own insets always report the status bar as hidden (it isn't an app window),
+        // so ask the window manager what an ordinary window would see right now.
+        val shown = if (assumeShown) true
+        else runCatching { wm.currentWindowMetrics.windowInsets.isVisible(WindowInsets.Type.statusBars()) }.getOrNull() ?: return
+        if (shown != IslandStore.statusBarVisible.value) {
+            app.openisland.core.EventLog.log("status bar ${if (shown) "shown" else "hidden"}")
+            IslandStore.statusBarVisible.value = shown
         }
     }
 

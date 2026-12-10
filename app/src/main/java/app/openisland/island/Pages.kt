@@ -1,5 +1,9 @@
 package app.openisland.island
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -105,7 +109,7 @@ fun IslandPages(
             state = pagerState,
             key = { i -> currentPages.getOrNull(i)?.key ?: i },
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (app.openisland.BuildConfig.DEBUG) Modifier.pagerTouchLog() else Modifier),
         ) { i ->
             Box(Modifier.fillMaxWidth()) {
                 when (val p = currentPages.getOrNull(i)) {
@@ -138,5 +142,26 @@ private fun PageDots(count: Int, current: Int, colors: IslandColors) {
                     .background(if (i == current) colors.text else colors.textDim.copy(alpha = 0.4f))
             )
         }
+    }
+}
+
+/** Debug builds: logs what touches reach the pages and who claimed them. */
+private fun Modifier.pagerTouchLog(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var moves = 0
+        var claimedBefore = 0
+        var claimedAfter = 0
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            val c = e.changes.firstOrNull() ?: break
+            if (!c.pressed) break
+            moves++
+            if (c.isConsumed) claimedBefore++
+            val after = awaitPointerEvent(PointerEventPass.Final)
+            after.changes.firstOrNull()?.let { if (it.isConsumed) claimedAfter++ }
+            if (after.changes.firstOrNull()?.pressed == false) break
+        }
+        app.openisland.core.EventLog.log("pages touch: $moves moves, claimed above $claimedBefore, claimed inside $claimedAfter")
     }
 }
