@@ -58,6 +58,10 @@ object IslandController {
     val isAttached get() = host != null
     val hostIsAccessibility get() = host?.isAccessibilityOverlay == true
 
+    /** Island position on screen (px) and window mode, for diagnostics and automated device tests. */
+    fun islandOnScreen(): android.graphics.Rect? = host?.islandOnScreen()
+    fun windowModeName(): String = host?.windowMode?.name ?: "none"
+
     fun init(context: Context) {
         app = context.applicationContext
     }

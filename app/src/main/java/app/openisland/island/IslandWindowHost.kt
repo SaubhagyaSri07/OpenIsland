@@ -121,6 +121,19 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     private var focusable = false
     private val density get() = context.resources.displayMetrics.density
 
+    /** Where the island was last laid out inside the window, in px. */
+    @Volatile var islandBoundsInWindow: android.graphics.Rect = android.graphics.Rect()
+
+    /** The island's position on screen in px, or null when the window isn't attached. */
+    fun islandOnScreen(): android.graphics.Rect? {
+        val r = root ?: return null
+        val loc = IntArray(2)
+        r.getLocationOnScreen(loc)
+        return android.graphics.Rect(islandBoundsInWindow).apply { offset(loc[0], loc[1]) }
+    }
+
+    val windowMode: WindowMode get() = _mode.value
+
     private val _mode = kotlinx.coroutines.flow.MutableStateFlow(WindowMode.TIGHT)
     val mode: kotlinx.coroutines.flow.StateFlow<WindowMode> = _mode
 

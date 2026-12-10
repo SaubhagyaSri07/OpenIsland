@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: a test driver the automated emulator test talks to over adb. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="app.openisland.debug.TestDriver"
+            android:exported="true" />
+    </application>
+</manifest>

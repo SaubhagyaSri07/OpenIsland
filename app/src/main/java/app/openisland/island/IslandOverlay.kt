@@ -144,7 +144,7 @@ fun IslandOverlay(host: IslandWindowHost) {
     }
 
     IslandThemeProvider(s, colors) {
-      IslandFrame(align, onOutsideTap = { if (isOpen) IslandStore.collapse() }) {
+      IslandFrame(align, onOutsideTap = { if (isOpen) IslandStore.collapse() }, onPlaced = { l, t, r, b -> host.islandBoundsInWindow = android.graphics.Rect(l, t, r, b) }) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMs(s, 200))) + scaleIn(initialScale = 0.6f, animationSpec = islandSpring(s)),
@@ -173,7 +173,12 @@ fun IslandOverlay(host: IslandWindowHost) {
  * Taps on the empty area around the island call [onOutsideTap].
  */
 @Composable
-private fun IslandFrame(align: Alignment.Horizontal, onOutsideTap: () -> Unit, content: @Composable () -> Unit) {
+private fun IslandFrame(
+    align: Alignment.Horizontal,
+    onOutsideTap: () -> Unit,
+    onPlaced: (Int, Int, Int, Int) -> Unit,
+    content: @Composable () -> Unit,
+) {
     val bounds = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) } // read only on tap
     val outsideTap by rememberUpdatedState(onOutsideTap)
     androidx.compose.ui.layout.Layout(
@@ -190,6 +195,7 @@ private fun IslandFrame(align: Alignment.Horizontal, onOutsideTap: () -> Unit, c
             placeables.forEach { p ->
                 val x = align.align(p.width, w, layoutDirection)
                 bounds[0] = androidx.compose.ui.geometry.Rect(x.toFloat(), 0f, (x + p.width).toFloat(), p.height.toFloat())
+                onPlaced(x, 0, x + p.width, p.height)
                 p.place(x, 0)
             }
         }
