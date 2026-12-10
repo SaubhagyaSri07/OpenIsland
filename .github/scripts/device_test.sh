@@ -219,7 +219,9 @@ run_features() {
   s=$(state g0)
   read -r cx cy <<< "$(island_centre "$s")"
   adb shell input swipe "$((cx + 120))" "$cy" "$((cx - 160))" "$cy" 180; sleep 1
-  expect_has "$(state g_left)" player next "swipe left on the island skips to the next track"
+  s=$(state g_left)
+  expect_has "$s" player next "swipe left on the island skips to the next track"
+  info "island log after swipe left: $(field "$s" log)"
   adb shell input swipe "$((cx - 120))" "$cy" "$((cx + 160))" "$cy" 180; sleep 1
   expect_has "$(state g_right)" player previous "swipe right goes to the previous track"
   adb shell input swipe "$cx" "$cy" "$cx" "$((cy + 260))" 180; sleep 1.2
@@ -234,7 +236,7 @@ run_features() {
   drv --es cmd collapse; sleep 0.8
   adb shell input swipe "$cx" "$cy" "$cx" "$cy" 900; sleep 2
   after=$(focus_window)
-  if echo "$after" | grep -q "$PKG"; then pass "long press opens the playing app"; else fail "long press did not open the playing app (focus: $after)"; fi
+  if echo "$after" | grep -q "$PKG"; then pass "long press opens the playing app"; else fail "long press did not open the playing app (focus: $after)"; info "island log after long press: $(field "$(state g_long)" log)"; fi
   home; sleep 1
   s=$(state g_up_before)
   read -r cx cy <<< "$(island_centre "$s")"

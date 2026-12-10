@@ -189,8 +189,10 @@ private fun IslandFrame(
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
-        val w = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
-        val h = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+        // Never 0×0: a zero-size window stops getting status-bar updates, so after a full-screen app
+        // the island would never learn the status bar is back.
+        val w = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0, 1)
+        val h = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0, 1)
         layout(w, h) {
             if (placeables.none { it.width > 0 }) onPlaced(0, 0, 0, 0)
             placeables.forEach { p ->

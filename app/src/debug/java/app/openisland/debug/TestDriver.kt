@@ -162,7 +162,7 @@ class TestDriver : BroadcastReceiver() {
             append(" sb=").append(IslandStore.statusBarVisible.value)
             append(" fg=").append(IslandStore.foregroundPackage.value ?: "none")
             append(" log=").append(
-                app.openisland.core.EventLog.snapshot().takeLast(3).joinToString("|") { it.substringAfter("  ") }.replace(' ', '_').ifEmpty { "none" }
+                app.openisland.core.EventLog.snapshot().takeLast(6).joinToString("|") { it.substringAfter("  ") }.replace(' ', '_').ifEmpty { "none" }
             )
         }
         Log.i("OITEST", line)

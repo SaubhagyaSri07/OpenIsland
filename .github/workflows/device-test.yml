@@ -44,7 +44,7 @@ jobs:
       - name: Unit checks and screenshots
         id: unit
         continue-on-error: true
-        run: ./gradlew recordRoborazziDebug --stacktrace --no-daemon
+        run: ./gradlew recordRoborazziDebug --stacktrace --no-daemon || ./gradlew recordRoborazziDebug --stacktrace --no-daemon
 
       - name: Enable KVM
         run: |

@@ -91,15 +91,28 @@ object IslandServices {
 class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var foreground = false
+
     override fun onCreate() {
         super.onCreate()
         running = true
+        // Promise kept right away: if the app stops this service before onStartCommand runs (the
+        // accessibility service connecting at the same moment does that), Android would otherwise
+        // kill the app with ForegroundServiceDidNotStartInTimeException.
+        goForeground()
+    }
+
+    private fun goForeground(): Boolean {
+        if (foreground) return true
+        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        foreground = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type) }
+            .onFailure { CrashLog.log(this, "startForeground", it) }
+            .isSuccess
+        return foreground
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type) }
-            .onFailure { CrashLog.log(this, "startForeground", it); stopSelf(); return START_NOT_STICKY }
+        if (!goForeground()) { stopSelf(); return START_NOT_STICKY }
 
         if (IslandAccessibilityService.instance != null || !SettingsRepository.current.enabled || !Permissions.canDrawOverlays(this)) {
             stopSelf()

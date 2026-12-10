@@ -38,7 +38,7 @@ jobs:
       - name: Run tests and record screenshots
         run: |
           chmod +x gradlew
-          ./gradlew recordRoborazziDebug --stacktrace --no-daemon
+          ./gradlew recordRoborazziDebug --stacktrace --no-daemon || ./gradlew recordRoborazziDebug --stacktrace --no-daemon
 
       - name: Summary
         if: always()

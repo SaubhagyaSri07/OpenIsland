@@ -75,7 +75,17 @@ private class IslandRootLayout(
     private val onBack: () -> Unit,
     private val onInsets: (WindowInsets) -> Unit,
 ) : FrameLayout(context) {
+    private var moves = 0
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (app.openisland.BuildConfig.DEBUG) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { moves = 0; app.openisland.core.EventLog.log("touch down ${ev.x.toInt()},${ev.y.toInt()}") }
+                MotionEvent.ACTION_MOVE -> moves++
+                MotionEvent.ACTION_UP -> app.openisland.core.EventLog.log("touch up after $moves moves at ${ev.x.toInt()},${ev.y.toInt()}")
+                MotionEvent.ACTION_CANCEL -> app.openisland.core.EventLog.log("touch CANCEL after $moves moves")
+            }
+        }
         if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
             onOutside()
             return false
