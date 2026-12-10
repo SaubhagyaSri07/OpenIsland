@@ -192,6 +192,7 @@ private fun IslandFrame(
         val w = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
         val h = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
         layout(w, h) {
+            if (placeables.none { it.width > 0 }) onPlaced(0, 0, 0, 0)
             placeables.forEach { p ->
                 val x = align.align(p.width, w, layoutDirection)
                 bounds[0] = androidx.compose.ui.geometry.Rect(x.toFloat(), 0f, (x + p.width).toFloat(), p.height.toFloat())

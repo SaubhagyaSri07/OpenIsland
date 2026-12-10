@@ -44,7 +44,8 @@ class NotificationParser(private val context: Context) {
         val s = SettingsRepository.current
         val n = sbn.notification ?: return
         val pkg = sbn.packageName
-        if (pkg == context.packageName) return
+        // Our own notifications are ignored, except the debug build's device-test channel.
+        if (pkg == context.packageName && !(app.openisland.BuildConfig.DEBUG && n.channelId == TEST_CHANNEL)) return
         val extras = n.extras ?: Bundle()
         val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
         val id = activityId(sbn)
@@ -295,6 +296,9 @@ class NotificationParser(private val context: Context) {
         }?.filter { it.title.isNotBlank() } ?: emptyList()
 
     companion object {
+        /** Debug builds only: notifications on this channel are treated like another app's (device tests). */
+        const val TEST_CHANNEL = "oitest_external"
+
         /**
          * Whether Android will show its own heads-up pop-up for a notification: high importance,
          * not suppressed by Do Not Disturb, phone unlocked, and not a quiet update of one already shown.

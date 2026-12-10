@@ -133,6 +133,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     }
 
     val windowMode: WindowMode get() = _mode.value
+    val rootVisible: Boolean get() = root?.visibility == View.VISIBLE
 
     private val _mode = kotlinx.coroutines.flow.MutableStateFlow(WindowMode.TIGHT)
     val mode: kotlinx.coroutines.flow.StateFlow<WindowMode> = _mode

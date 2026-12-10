@@ -61,6 +61,8 @@ object IslandController {
     /** Island position on screen (px) and window mode, for diagnostics and automated device tests. */
     fun islandOnScreen(): android.graphics.Rect? = host?.islandOnScreen()
     fun windowModeName(): String = host?.windowMode?.name ?: "none"
+    /** True when the island is actually drawn (window visible and the island has a size). */
+    fun islandShown(): Boolean = host?.rootVisible == true && (host?.islandOnScreen()?.width() ?: 0) > 0
 
     fun init(context: Context) {
         app = context.applicationContext

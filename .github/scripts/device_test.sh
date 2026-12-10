@@ -15,6 +15,13 @@ FAILS=0
 note() { echo "== $*"; }
 pass() { echo "- PASS: $*" | tee -a "$SUMMARY"; }
 fail() { echo "- FAIL: $*" | tee -a "$SUMMARY"; FAILS=$((FAILS + 1)); }
+info() { echo "- NOTE: $*" | tee -a "$SUMMARY"; }
+# expect LINE FIELD VALUE DESCRIPTION: pass if the field equals the value.
+expect() { if [ "$(field "$1" "$2")" = "$3" ]; then pass "$4"; else fail "$4 (got $2=$(field "$1" "$2"))"; fi; }
+# expect_has LINE FIELD TEXT DESCRIPTION: pass if the field contains the text.
+expect_has() { if field "$1" "$2" | grep -q "$3"; then pass "$4"; else fail "$4 (got $2=$(field "$1" "$2"))"; fi; }
+focus_window() { adb shell dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus' | sed 's/.*mCurrentFocus=//'; }
+home() { adb shell input keyevent HOME; sleep 1; }
 drv() { adb shell am broadcast -n "$PKG/app.openisland.debug.TestDriver" "$@" > /dev/null; }
 shot() { adb exec-out screencap -p > "$DIR/$1.png"; }
 tap() { adb shell input tap "$1" "$2"; }
@@ -196,6 +203,228 @@ run_mode() {
 
 run_mode overlay
 run_mode accessibility
+run_features
+run_settings
+run_monkey
+
+# ---------------------------------------------------------------- everything else
+# Runs with the accessibility service on (left on by the accessibility pass), like most users.
+run_features() {
+  MODE=features
+  DIR="$OUT/features"
+  mkdir -p "$DIR"
+  echo "" >> "$SUMMARY"; echo "### Gestures, shortcuts and other features" >> "$SUMMARY"
+  home
+  local s cx cy before after
+
+  # --- gestures on the compact island, with music playing
+  drv --es cmd media --es title GestureSong --es art now --es color 8E44AD
+  sleep 2
+  s=$(state g0)
+  read -r cx cy <<< "$(island_centre "$s")"
+  adb shell input swipe "$((cx + 120))" "$cy" "$((cx - 160))" "$cy" 180; sleep 1
+  expect_has "$(state g_left)" player next "swipe left on the island skips to the next track"
+  adb shell input swipe "$((cx - 120))" "$cy" "$((cx + 160))" "$cy" 180; sleep 1
+  expect_has "$(state g_right)" player previous "swipe right goes to the previous track"
+  adb shell input swipe "$cx" "$cy" "$cx" "$((cy + 260))" 180; sleep 1.2
+  shot 10-swipe-down-shortcuts
+  expect "$(state g_down)" expanded QuickPanel "swipe down opens the shortcuts"
+  tap $((W / 2)) $((H * 6 / 10)); sleep 1
+  adb shell input tap "$cx" "$cy"; sleep 0.15; adb shell input tap "$cx" "$cy"; sleep 1
+  s=$(state g_double)
+  info "double tap (does nothing by default) left the island: expanded=$(field "$s" expanded)"
+  drv --es cmd collapse; sleep 0.8
+  adb shell input swipe "$cx" "$cy" "$cx" "$cy" 900; sleep 2
+  after=$(focus_window)
+  if echo "$after" | grep -q "$PKG"; then pass "long press opens the playing app"; else fail "long press did not open the playing app (focus: $after)"; fi
+  home; sleep 1
+  s=$(state g_up_before)
+  read -r cx cy <<< "$(island_centre "$s")"
+  adb shell input swipe "$cx" "$((cy + 10))" "$cx" "$((cy - 200))" 180; sleep 1
+  expect "$(state g_up)" media none "swipe up dismisses the music from the island"
+
+  # --- paging inside the open island
+  drv --es cmd stop; sleep 0.5
+  drv --es cmd media --es title PagingSong --es art now --es color 2E86C1
+  sleep 2
+  s=$(state p0)
+  read -r cx cy <<< "$(island_centre "$s")"
+  tap "$cx" "$cy"; sleep 1.3
+  s=$(state p_open)
+  expect "$s" expanded Activity "tap opens the music page"
+  local t b mid
+  t=$(field "$s" island | cut -d, -f2); b=$(field "$s" island | cut -d, -f4); mid=$(( (t + b) / 2 ))
+  adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 250; sleep 1.2
+  shot 11-paged-to-shortcuts
+  s=$(state p_next)
+  expect "$s" expanded QuickPanel "swiping the open island moves to the shortcuts page"
+  if field "$s" player | grep -q next; then fail "paging also skipped the track"; else pass "paging doesn't skip the track"; fi
+  adb shell input swipe $((W / 4)) "$mid" $((W * 4 / 5)) "$mid" 250; sleep 1.2
+  expect "$(state p_back)" expanded Activity "swiping back returns to the music page"
+  tap $((W / 2)) $((H * 6 / 10)); sleep 1
+
+  # --- shortcut tiles (same code as tapping each tile)
+  drv --es cmd tile --es id volume; sleep 1; shot 12-tile-volume
+  expect "$(state t_volume)" expanded Volume "Volume tile opens the volume card"
+  drv --es cmd tile --es id brightness; sleep 1; shot 13-tile-brightness
+  expect "$(state t_brightness)" expanded Brightness "Brightness tile opens the brightness card"
+  drv --es cmd tile --es id timer; sleep 1; shot 14-tile-timer
+  expect "$(state t_timer)" expanded Timer "Timer tile opens the timer card"
+  drv --es cmd collapse; sleep 0.5
+  before=$(field "$(state t_sound0)" ringer)
+  drv --es cmd tile --es id sound; sleep 1; shot 15-tile-sound
+  after=$(field "$(state t_sound)" ringer)
+  [ "$before" != "$after" ] && pass "Sound mode tile changes the ringer ($before -> $after)" || fail "Sound mode tile didn't change the ringer ($before)"
+  adb shell cmd audio set-ringer-mode NORMAL > /dev/null 2>&1
+  drv --es cmd tile --es id torch; sleep 1
+  pass "Torch tile handled (the emulator has no flashlight; no crash)"
+  before=$(adb shell ls /sdcard/Pictures/Screenshots 2>/dev/null | wc -l)
+  drv --es cmd tile --es id screenshot; sleep 3
+  after=$(adb shell ls /sdcard/Pictures/Screenshots 2>/dev/null | wc -l)
+  [ "$after" -gt "$before" ] && pass "Screenshot tile saves a screenshot" || fail "Screenshot tile didn't save a screenshot ($before -> $after files)"
+  drv --es cmd tile --es id shade; sleep 1.5
+  after=$(focus_window); shot 16-tile-notification-shade
+  echo "$after" | grep -qi "NotificationShade\|StatusBar" && pass "Notifications tile opens the notification shade" || fail "Notifications tile didn't open the shade (focus: $after)"
+  adb shell cmd statusbar collapse; sleep 1
+  drv --es cmd tile --es id recents; sleep 1.5
+  after=$(focus_window); shot 17-tile-recents
+  echo "$after" | grep -qi "recent\|launcher\|Overview" && pass "Recent apps tile opens recents" || fail "Recent apps tile didn't open recents (focus: $after)"
+  home
+  drv --es cmd tile --es id hide; sleep 1.2
+  s=$(state t_hide)
+  [ "$(field "$s" hidden)" = true ] && [ "$(field "$s" shown)" = false ] && pass "Hide tile hides the island" || fail "Hide tile didn't hide the island (hidden=$(field "$s" hidden) shown=$(field "$s" shown))"
+  drv --es cmd unhide; sleep 1
+  expect "$(state t_unhide)" shown true "island comes back after hiding"
+  drv --es cmd tile --es id widget; sleep 1
+  pass "Widget tile handled (no widget chosen; shows a hint, no crash)"
+  drv --es cmd tile --es id lock; sleep 2
+  if adb shell dumpsys power | grep -q 'mWakefulness=Asleep\|mWakefulness=Dozing'; then pass "Lock tile locks the phone"; else fail "Lock tile didn't lock the phone"; fi
+
+  # --- lock screen (island hidden there by default)
+  adb shell input keyevent WAKEUP; sleep 2
+  shot 18-lock-screen
+  s=$(state lockscreen)
+  expect "$s" locked true "lock screen is detected"
+  expect "$s" shown false "island stays off the lock screen (default setting)"
+  adb shell wm dismiss-keyguard; sleep 2; home
+  expect "$(state unlocked)" shown true "island is back after unlocking"
+
+  # --- notification with a reply
+  drv --es cmd stop; sleep 0.5
+  drv --es cmd notify; sleep 1.5
+  shot 19-message
+  s=$(state n_msg)
+  expect "$s" notif Aisha "a chat message appears in the island"
+  drv --es cmd expand_notification; sleep 1.2
+  shot 20-message-open
+  adb logcat -c
+  drv --es cmd reply --es text "On_my_way"; sleep 1.5
+  if adb logcat -d -s OITEST:I | grep -q "label=replied text=On_my_way"; then pass "a reply sent from the island reaches the app"; else fail "the reply did not reach the app"; fi
+  drv --es cmd collapse; sleep 0.5
+
+  # --- timer and stopwatch
+  drv --es cmd timer --es ms 6000; sleep 1.5
+  shot 21-timer-running
+  expect_has "$(state timer)" acts timer "a running timer shows in the island"
+  sleep 6
+  shot 22-timer-finished
+  expect "$(state timer_done)" transient TimerFinished "the island alerts when the timer finishes"
+  s=$(state timer_done2)
+  read -r cx cy <<< "$(island_centre "$s")"
+  tap "$cx" "$cy"; sleep 1
+  expect "$(state timer_dismissed)" transient none "tapping the alert dismisses it"
+  drv --es cmd stopwatch; sleep 2
+  shot 23-stopwatch
+  expect_has "$(state stopwatch)" acts stopwatch "a running stopwatch shows in the island"
+  drv --es cmd stopwatch_reset; sleep 1
+
+  # --- charging and low battery
+  adb shell dumpsys battery set level 60
+  adb shell dumpsys battery set ac 1; adb shell dumpsys battery set status 2; sleep 1
+  shot 24-charging
+  s=$(state charging)
+  if [ "$(field "$s" transient)" = ChargingStarted ] || field "$s" acts | grep -q charg; then pass "plugging in the charger shows charging"; else fail "no charging animation (transient=$(field "$s" transient) acts=$(field "$s" acts))"; fi
+  sleep 5
+  adb shell dumpsys battery set ac 0; adb shell dumpsys battery set status 3; sleep 1
+  adb shell dumpsys battery set level 10; sleep 1.5
+  shot 25-low-battery
+  s=$(state lowbattery)
+  expect "$s" transient LowBattery "battery at 10% shows a low-battery alert"
+  adb shell dumpsys battery reset; sleep 4
+
+  # --- incoming phone call
+  if adb emu gsm call 5551234 > /dev/null 2>&1; then
+    sleep 4
+    shot 26-incoming-call
+    s=$(state call_ringing)
+    if field "$s" acts | grep -qi "call\|dialer\|phone\|telecom"; then pass "an incoming call shows in the island"; else fail "incoming call not shown (acts=$(field "$s" acts))"; fi
+    adb emu gsm accept 5551234 > /dev/null 2>&1; sleep 4
+    shot 27-call-in-progress
+    s=$(state call_active)
+    if field "$s" acts | grep -qi "call\|dialer\|phone\|telecom"; then pass "an ongoing call shows in the island"; else fail "ongoing call not shown (acts=$(field "$s" acts))"; fi
+    adb emu gsm cancel 5551234 > /dev/null 2>&1; sleep 4
+    s=$(state call_ended)
+    if field "$s" acts | grep -qi "call\|dialer\|phone\|telecom"; then fail "call still shown after hanging up"; else pass "call disappears after hanging up"; fi
+    home
+  else
+    info "phone calls: the emulator console wasn't reachable, call test skipped"
+  fi
+
+  # --- landscape (hidden by default) and full-screen apps
+  drv --es cmd media --es title RotateSong --es art now; sleep 1.5
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 1; sleep 3
+  shot 28-landscape
+  s=$(state landscape)
+  expect "$s" landscape true "landscape is detected"
+  expect "$s" shown false "island hides in landscape (default setting)"
+  adb shell settings put system user_rotation 0; sleep 3
+  s=$(state portrait)
+  expect "$s" shown true "island returns in portrait"
+  check_centred "$s" "after rotating back"
+  drv --es cmd hide_in_fullscreen --es on true; sleep 0.5
+  adb shell am start -n "$PKG/app.openisland.debug.FullscreenTestActivity" > /dev/null; sleep 3
+  shot 29-fullscreen
+  expect "$(state fullscreen)" shown false "island hides in full-screen apps when that setting is on"
+  home; sleep 1.5
+  expect "$(state after_fullscreen)" shown true "island returns after leaving the full-screen app"
+  drv --es cmd hide_in_fullscreen --es on false
+  drv --es cmd stop; sleep 1
+}
+
+# ---------------------------------------------------------------- settings screens
+run_settings() {
+  DIR="$OUT/settings"
+  mkdir -p "$DIR"
+  echo "" >> "$SUMMARY"; echo "### Settings screens" >> "$SUMMARY"
+  local name n
+  for name in home permissions appearance notifications integrations gestures behaviour tools calibration diagnostics about widget; do
+    adb shell am force-stop "$PKG"
+    if [ "$name" = home ]; then
+      adb shell am start -n "$PKG/app.openisland.ui.MainActivity" > /dev/null
+    else
+      adb shell am start -n "$PKG/app.openisland.ui.MainActivity" --es app.openisland.SCREEN "$name" > /dev/null
+    fi
+    sleep 2.5
+    shot "s-$name-1"
+    for n in 2 3; do adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 3 / 10)) 300; sleep 1; done
+    shot "s-$name-2"
+    if focus_window | grep -q "$PKG"; then pass "settings: $name opens and scrolls"; else fail "settings: $name closed unexpectedly (focus: $(focus_window))"; fi
+  done
+  home
+}
+
+# ---------------------------------------------------------------- random-input stress test
+run_monkey() {
+  echo "" >> "$SUMMARY"; echo "### Stress test" >> "$SUMMARY"
+  adb shell monkey -p "$PKG" -s 1234 --throttle 40 --pct-syskeys 0 --pct-appswitch 0 -v 3000 > "$OUT/monkey.txt" 2>&1
+  if grep -q "CRASH\|ANR" "$OUT/monkey.txt"; then
+    fail "random taps and swipes (3000) caused a crash or freeze (see monkey.txt)"
+  else
+    pass "3000 random taps and swipes in the settings app: no crash or freeze"
+  fi
+  home
+}
 
 # ---------------------------------------------------------------- crashes
 adb logcat -d -b crash > "$OUT/crash-log.txt" 2>/dev/null

@@ -1,7 +1,9 @@
 name: Device test
 
 # Runs on every push to the dev branch, before anything is released: unit checks, then the debug
-# build on a real Android emulator (punch-hole camera) driven like a person would use it.
+# build on a real Android emulator (punch-hole camera) driven like a person would use it: the
+# island in overlay and accessibility mode, gestures, shortcuts, notifications and replies, timers,
+# charging, calls, rotation, lock screen, every settings screen and a random-input stress test.
 # Results (summary, screenshots, recordings) are published to the "device-test" branch.
 on:
   push:
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   device-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -80,7 +82,7 @@ jobs:
             echo "- Emulator checks: $DEVICE"
             echo ""
             cat device-test/summary.md 2>/dev/null || echo "(no emulator summary)"
-            for mode in overlay accessibility; do
+            for mode in overlay accessibility features settings; do
               [ -d "device-test/$mode" ] || continue
               echo ""
               echo "## $mode"

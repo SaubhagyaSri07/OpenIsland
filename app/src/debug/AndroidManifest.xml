@@ -5,5 +5,9 @@
         <receiver
             android:name="app.openisland.debug.TestDriver"
             android:exported="true" />
+        <activity
+            android:name="app.openisland.debug.FullscreenTestActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

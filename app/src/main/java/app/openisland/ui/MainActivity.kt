@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         when (intent?.getStringExtra(EXTRA_SCREEN)) {
             "shortcuts" -> if (stack.lastOrNull() != Screen.Shortcuts) stack.add(Screen.Shortcuts)
+            null -> Unit
+            else -> SCREENS[intent.getStringExtra(EXTRA_SCREEN)]?.let { if (stack.lastOrNull() != it) stack.add(it) }
         }
         intent?.removeExtra(EXTRA_SCREEN)
     }
@@ -230,6 +232,14 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SCREEN = "app.openisland.SCREEN"
+
+        /** Screens that can be opened directly (support links, device tests). */
+        val SCREENS: Map<String, Screen> = mapOf(
+            "permissions" to Screen.Permissions, "appearance" to Screen.Appearance, "notifications" to Screen.Notifications,
+            "integrations" to Screen.Integrations, "gestures" to Screen.Gestures, "behaviour" to Screen.Behaviour,
+            "tools" to Screen.Tools, "about" to Screen.About, "calibration" to Screen.Calibration,
+            "diagnostics" to Screen.Diagnostics, "widget" to Screen.WidgetPicker,
+        )
         private const val REQ_CONFIGURE = 4711
     }
 }
