@@ -220,9 +220,11 @@ fun IslandSurface(
         if (isExpanded) s.expandedCornerRadiusDp.dp else collapsedCorner,
         islandSpring(s), label = "corner"
     )
+    // A bouncy spring overshoots its target; heading to 0 dp it dips below zero, which Compose rejects.
+    val safeCorner = corner.coerceAtLeast(0.dp)
     val shape = if (s.style == IslandStyle.NOTCH) {
-        RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = corner, bottomEnd = corner)
-    } else RoundedCornerShape(corner)
+        RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = safeCorner, bottomEnd = safeCorner)
+    } else RoundedCornerShape(safeCorner)
 
     val screenW = LocalConfiguration.current.screenWidthDp.dp
     val expandedWidth = minOf(s.expandedWidthDp.dp, screenW - 16.dp)
