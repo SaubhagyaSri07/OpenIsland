@@ -149,6 +149,7 @@ class TestDriver : BroadcastReceiver() {
             append(" attached=").append(IslandController.isAttached)
             append(" a11y=").append(IslandController.hostIsAccessibility)
             append(" window=").append(IslandController.windowModeName())
+            append(" win=").append(IslandController.windowSize())
             append(" expanded=").append(IslandStore.expanded.value?.let { it::class.simpleName } ?: "none")
             append(" island=").append(r?.let { "${it.left},${it.top},${it.right},${it.bottom}" } ?: "none")
             append(" width=").append(r?.width() ?: 0)
@@ -205,9 +206,14 @@ object TestPlayer {
         }
         handler.removeCallbacksAndMessages(null)
         startedAt = SystemClock.elapsedRealtime()
-        s.setMetadata(metadata(title, artist, if (art == "now") cover(color) else null))
+        val first = when (art) {
+            "now" -> cover(color)
+            "stale" -> lastCover
+            else -> null
+        }
+        s.setMetadata(metadata(title, artist, first))
         setPlaying(true)
-        if (art == "late") {
+        if (art == "late" || art == "stale") {
             handler.postDelayed({ session?.setMetadata(metadata(title, artist, cover(color))) }, 1500)
         }
     }
@@ -239,8 +245,12 @@ object TestPlayer {
         .apply { if (art != null) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art) }
         .build()
 
+    private var lastCover: Bitmap? = null
+
     /** A recognisable cover: a diagonal gradient of [color] with a white disc. */
-    private fun cover(color: Int): Bitmap {
+    private fun cover(color: Int): Bitmap = drawCover(color).also { lastCover = it }
+
+    private fun drawCover(color: Int): Bitmap {
         val size = 300
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)

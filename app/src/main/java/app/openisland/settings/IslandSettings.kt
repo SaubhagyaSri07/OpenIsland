@@ -139,7 +139,7 @@ data class IslandSettings(
     val hiddenApps: Set<String> = emptySet(),
     val hideDurationSec: Int = 30,
     val collapseOnOutsideTouch: Boolean = true,
-    val autoCollapseSec: Int = 8,
+    val autoCollapseSec: Int = 3,
 
     // Haptics
     val haptics: HapticPattern = HapticPattern.TICK,

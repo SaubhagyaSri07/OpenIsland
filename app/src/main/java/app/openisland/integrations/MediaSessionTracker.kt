@@ -152,23 +152,38 @@ class MediaSessionTracker(private val context: Context, private val listener: Co
      * cover is cached, so art that arrives a moment after the track changes still shows up.
      */
     private fun artFor(pkg: String, md: MediaMetadata, key: String): Pair<Bitmap?, Int?> {
-        artCache?.takeIf { it.first == key && it.second != null }?.let { return it.second to it.third }
         val raw = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             ?: notificationArt(pkg)
         if (raw != null) {
+            // Many players send the new song's title while still holding the previous cover, then the
+            // right cover a moment later for the same title. Key the cache on the picture itself too,
+            // so that later cover replaces the stale one.
+            val fullKey = key + "#" + fingerprint(raw)
+            artCache?.takeIf { it.first == fullKey && it.second != null }?.let { return it.second to it.third }
             val scaled = scale(raw)
             val c = ColorUtil.dominantColor(scaled)
-            artCache = Triple(key, scaled, c)
+            artCache = Triple(fullKey, scaled, c)
             return scaled to c
         }
+        // No picture in the metadata: use one loaded from the track's art URI, if we have it.
+        artCache?.takeIf { it.first == key && it.second != null }?.let { return it.second to it.third }
         val uri = listOf(
             MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
         ).firstNotNullOfOrNull { k -> md.getString(k)?.takeIf { it.isNotBlank() } }
         if (uri != null && loadingUriFor != key) loadUriArt(uri, key)
         return null to null
     }
+
+    /** Cheap content fingerprint: an 8×8 downscale of the picture. */
+    private fun fingerprint(b: Bitmap): Int = runCatching {
+        val small = Bitmap.createScaledBitmap(b, 8, 8, true)
+        val px = IntArray(64)
+        small.getPixels(px, 0, 8, 0, 0, 8, 8)
+        if (small !== b) small.recycle()
+        px.contentHashCode()
+    }.getOrDefault(System.identityHashCode(b))
 
     private fun notificationArt(pkg: String): Bitmap? = runCatching {
         val sbn = app.openisland.service.IslandNotificationListener.instance?.activeNotifications

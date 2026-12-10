@@ -137,12 +137,19 @@ run_mode() {
   sleep 1
   read -r cx cy <<< "$(island_centre "$s")"
   tap "$cx" "$cy"
-  sleep 0.25
+  sleep 0.05
+  s=$(state opening_early)
+  check_centred "$s" "first frames of opening"
+  sleep 0.15
   s=$(state opening)
   check_centred "$s" "while opening"
   sleep 1.2
   shot 04-music-open
   s=$(state open)
+  if [ "$MODE" = accessibility ]; then
+    if [ "$(field "$s" win)" = "$(field "$PREV" win)" ]; then pass "$MODE: the island's window keeps its size while opening ($(field "$s" win))"
+    else fail "$MODE: the island's window changed size while opening ($(field "$PREV" win) -> $(field "$s" win))"; fi
+  fi
   if [ "$(field "$s" expanded)" != none ]; then
     pass "$MODE: tapping the island opens it"
   elif [ "$MODE" = overlay ]; then
@@ -189,6 +196,15 @@ run_mode() {
   sleep 1
   s=$(state song2closed)
   [ "$(field "$s" expanded)" = none ] && pass "$MODE: tapping far outside closes it" || fail "$MODE: tapping far outside did not close it"
+
+  # --- the player sends the new title with the previous cover first, the right cover 1.5 s later
+  local before_color
+  before_color=$(field "$(state stale0)" artColor)
+  drv --es cmd media --es title ThirdSong --es artist StaleCover --es art stale --es color 2ECC71
+  sleep 3
+  s=$(state stale)
+  if [ "$(field "$s" artColor)" != "$before_color" ] && [ "$(field "$s" art)" = true ]; then pass "$MODE: a stale cover from the previous song is replaced by the right one"
+  else fail "$MODE: still showing the previous song's cover (colour $(field "$s" artColor), before $before_color)"; fi
 
   # --- a notification while music plays
   adb shell cmd notification post -t "Test message" oitest "Hello from the device test" > /dev/null
@@ -242,6 +258,14 @@ run_features() {
   read -r cx cy <<< "$(island_centre "$s")"
   adb shell input swipe "$cx" "$((cy + 10))" "$cx" "$((cy - 200))" 180; sleep 1
   expect "$(state g_up)" media none "swipe up dismisses the music from the island"
+
+  # --- an open card closes by itself after 3 s (default)
+  s=$(state ac0)
+  read -r cx cy <<< "$(island_centre "$s")"
+  tap "$cx" "$cy"; sleep 1
+  expect "$(state ac_open)" expanded Activity "tap opens the music card"
+  sleep 3.5
+  expect "$(state ac_closed)" expanded none "an open card closes by itself after 3 s"
 
   # --- paging inside the open island
   drv --es cmd stop; sleep 0.5

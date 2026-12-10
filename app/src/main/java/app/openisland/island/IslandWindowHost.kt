@@ -80,6 +80,8 @@ private class IslandRootLayout(
     private val onInsets: (WindowInsets) -> Unit,
     /** Android took over a touch (ACTION_CANCEL); gets the movement so far and where it started. */
     private val onSystemCancel: (downX: Float, downY: Float, dx: Float, dy: Float) -> Unit = { _, _, _, _ -> },
+    /** Touch window only: hands every touch to the drawing window's view. */
+    private val forward: ((MotionEvent) -> Boolean)? = null,
 ) : FrameLayout(context) {
     private var moves = 0
     private var downX = 0f
@@ -105,6 +107,7 @@ private class IslandRootLayout(
             onOutside()
             return false
         }
+        forward?.let { return it(ev) }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -158,7 +161,82 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         return android.graphics.Rect(islandBoundsInWindow).apply { offset(loc[0], loc[1]) }
     }
 
+    /**
+     * Accessibility overlays use two windows: one fixed-size window that only draws (it never
+     * changes size, so nothing jumps while the island animates) and a small invisible window that
+     * follows the island and takes its touches. Application overlays can't do this (Android blocks
+     * touches under a large non-touchable overlay), so they keep one window that resizes.
+     */
+    private val split: Boolean get() = isAccessibilityOverlay
+    private var touchRoot: IslandRootLayout? = null
+    private var composeView: ComposeView? = null
+    private var touchUpdatePosted = false
+    private val lastTouchRect = Rect()
+
+    /** Where the island goes inside the drawing window (split mode) or how it aligns (single window). */
+    data class Placement(val fixed: Boolean, val gravity: Int, val x: Int, val y: Int)
+    private val _placement = kotlinx.coroutines.flow.MutableStateFlow(Placement(false, Gravity.CENTER_HORIZONTAL, 0, 0))
+    val placement: kotlinx.coroutines.flow.StateFlow<Placement> = _placement
+
+    private val touchParams = WindowManager.LayoutParams(
+        1, 1, windowType, BASE_FLAGS, PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        title = "OpenIsland touch"
+    }
+
+    /** Called from the island's layout with its bounds inside the drawing window. */
+    fun onIslandPlaced(l: Int, t: Int, r: Int, b: Int) {
+        islandBoundsInWindow = Rect(l, t, r, b)
+        scheduleTouchUpdate()
+    }
+
+    private fun scheduleTouchUpdate() {
+        if (!split || touchRoot == null || touchUpdatePosted) return
+        touchUpdatePosted = true
+        android.view.Choreographer.getInstance().postFrameCallback {
+            touchUpdatePosted = false
+            applyTouchBounds()
+        }
+    }
+
+    /** Moves the touch window over the island (or over the whole drawing area while it's open). */
+    private fun applyTouchBounds() {
+        val t = touchRoot ?: return
+        val v = root ?: return
+        val b = islandBoundsInWindow
+        val pad = (6 * density).toInt()
+        val r = when {
+            IslandStore.expanded.value != null && v.width > 0 -> Rect(0, 0, v.width, v.height)
+            b.width() <= 0 || b.height() <= 0 -> Rect(0, 0, 1, 1)
+            else -> Rect((b.left - pad).coerceAtLeast(0), (b.top - pad).coerceAtLeast(0), b.right + pad, b.bottom + pad)
+        }
+        if (r == lastTouchRect) return
+        lastTouchRect.set(r)
+        touchParams.x = r.left
+        touchParams.y = r.top
+        touchParams.width = r.width()
+        touchParams.height = r.height()
+        runCatching { wm.updateViewLayout(t, touchParams) }
+    }
+
+    /** Touch window → drawing window: same screen position, so only the local origin differs. */
+    private fun forwardTouch(ev: MotionEvent): Boolean {
+        val target = composeView ?: return false
+        val copy = MotionEvent.obtain(ev)
+        copy.offsetLocation(touchParams.x.toFloat(), touchParams.y.toFloat())
+        val handled = target.dispatchTouchEvent(copy)
+        copy.recycle()
+        return handled || ev.actionMasked == MotionEvent.ACTION_DOWN
+    }
+
     val windowMode: WindowMode get() = _mode.value
+    fun drawWindowSize(): String = root?.let { "${it.width}x${it.height}" } ?: "none"
     val rootVisible: Boolean get() = root?.visibility == View.VISIBLE
 
     private val _mode = kotlinx.coroutines.flow.MutableStateFlow(WindowMode.TIGHT)
@@ -176,11 +254,17 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     fun setMode(mode: WindowMode) {
         if (_mode.value == mode && root != null) return
         _mode.value = mode
+        if (split) return
         applySize(SettingsRepository.current)
         update()
     }
 
     private fun applySize(s: IslandSettings) {
+        if (split) {
+            params.width = WindowManager.LayoutParams.MATCH_PARENT
+            params.height = (screenHeight() * 0.85f).toInt()
+            return
+        }
         val screenW = screenWidth()
         // Wide enough for the open card, the widest pill, or a pill plus its side bubble.
         val contentDp = maxOf(
@@ -208,11 +292,14 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     val isAccessibilityOverlay: Boolean
         get() = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 
+    private val drawFlags: Int
+        get() = if (split) BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else BASE_FLAGS
+
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         windowType,
-        BASE_FLAGS,
+        if (windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else BASE_FLAGS,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -248,6 +335,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent { IslandOverlay(host = this@IslandWindowHost) }
         }
+        composeView = compose
         // MATCH_PARENT: wraps the island in a wrap-content window, fills a fixed-size window so the
         // island can be centred in it and taps around it can be caught.
         layout.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -257,6 +345,23 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
             root = null
             owner.destroy()
             throw it
+        }
+        if (split) {
+            val touch = IslandRootLayout(
+                context,
+                onOutside = {
+                    if (SettingsRepository.current.collapseOnOutsideTouch && IslandStore.expanded.value != null) {
+                        IslandStore.collapse()
+                    }
+                    setFocusable(false)
+                },
+                onBack = { setFocusable(false); IslandStore.collapse() },
+                onInsets = { _ -> },
+                onSystemCancel = { x, y, dx, dy -> onSystemTookSwipe(x + touchParams.x, y + touchParams.y, dx, dy) },
+                forward = { ev -> forwardTouch(ev) },
+            )
+            touchRoot = touch
+            runCatching { wm.addView(touch, touchParams) }.onFailure { touchRoot = null }
         }
         IslandStore.overlayAttached.value = true
         updateOrientation(context.resources.configuration)
@@ -270,6 +375,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
                 .collect { applyPosition(SettingsRepository.current); update() }
         }
         insetsJob = IslandStore.scope.launch {
+            launch { IslandStore.expanded.collect { scheduleTouchUpdate() } }
             launch {
                 IslandStore.foregroundPackage.drop(1).distinctUntilChanged().collect {
                     if (!IslandStore.statusBarVisible.value) recheckStatusBar(assumeShown = true)
@@ -334,7 +440,11 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         shiftJob?.cancel()
         insetsJob?.cancel()
         root?.let { runCatching { wm.removeViewImmediate(it) } }
+        touchRoot?.let { runCatching { wm.removeViewImmediate(it) } }
         root = null
+        touchRoot = null
+        composeView = null
+        lastTouchRect.setEmpty()
         owner.destroy()
         IslandStore.overlayAttached.value = false
     }
@@ -348,8 +458,8 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         if (focusable == value) return
         focusable = value
         params.flags = if (value) {
-            (BASE_FLAGS and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv())
-        } else BASE_FLAGS
+            (drawFlags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv())
+        } else drawFlags
         params.softInputMode = if (value) {
             WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         } else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
@@ -389,10 +499,21 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         if (s.style == IslandStyle.NOTCH) y = 0
         y += (s.offsetYDp * density).toInt()
         val (dx, dy) = SHIFTS[shiftIndex]
-        _horizontal.value = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        val hGravity = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        _horizontal.value = hGravity
         applySize(s)
-        params.x = x + (dx * density).toInt()
-        params.y = (y + (dy * density).toInt()).let { if (s.style == IslandStyle.NOTCH) it.coerceAtLeast(0) else it }
+        val px = x + (dx * density).toInt()
+        val py = (y + (dy * density).toInt()).let { if (s.style == IslandStyle.NOTCH) it.coerceAtLeast(0) else it }
+        if (split) {
+            params.gravity = Gravity.TOP or Gravity.LEFT
+            params.x = 0
+            params.y = 0
+            _placement.value = Placement(true, hGravity, px, py.coerceAtLeast(0))
+        } else {
+            params.x = px
+            params.y = py
+            _placement.value = Placement(false, hGravity, 0, 0)
+        }
     }
 
     private fun screenWidth(): Int =

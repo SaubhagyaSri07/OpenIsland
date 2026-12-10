@@ -1,5 +1,7 @@
 package app.openisland.island
 
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -138,15 +140,10 @@ fun IslandOverlay(host: IslandWindowHost) {
             host.setMode(WindowMode.TIGHT)
         }
     }
-    val gravity by host.horizontalGravity.collectAsState()
-    val align = when (gravity) {
-        android.view.Gravity.LEFT -> Alignment.Start
-        android.view.Gravity.RIGHT -> Alignment.End
-        else -> Alignment.CenterHorizontally
-    }
+    val placement by host.placement.collectAsState()
 
     IslandThemeProvider(s, colors) {
-      IslandFrame(align, onOutsideTap = { if (isOpen) IslandStore.collapse() }, onPlaced = { l, t, r, b -> host.islandBoundsInWindow = android.graphics.Rect(l, t, r, b) }) {
+      IslandFrame(placement, onOutsideTap = { if (isOpen) IslandStore.collapse() }, onPlaced = { l, t, r, b -> host.onIslandPlaced(l, t, r, b) }) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMs(s, 200))) + scaleIn(initialScale = 0.6f, animationSpec = islandSpring(s)),
@@ -176,7 +173,7 @@ fun IslandOverlay(host: IslandWindowHost) {
  */
 @Composable
 private fun IslandFrame(
-    align: Alignment.Horizontal,
+    placement: IslandWindowHost.Placement,
     onOutsideTap: () -> Unit,
     onPlaced: (Int, Int, Int, Int) -> Unit,
     content: @Composable () -> Unit,
@@ -191,17 +188,29 @@ private fun IslandFrame(
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
-        // Never 0×0: a zero-size window stops getting status-bar updates, so after a full-screen app
-        // the island would never learn the status bar is back.
-        val w = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0, 1)
-        val h = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0, 1)
+        val pw = placeables.maxOfOrNull { it.width } ?: 0
+        val ph = placeables.maxOfOrNull { it.height } ?: 0
+        val top = if (placement.fixed) placement.y else 0
+        // Never 0×0: a zero-size window stops getting updates from the system.
+        val w = maxOf(constraints.minWidth, pw, 1)
+        val h = maxOf(constraints.minHeight, ph + top, 1)
         layout(w, h) {
             if (placeables.none { it.width > 0 }) onPlaced(0, 0, 0, 0)
             placeables.forEach { p ->
-                val x = align.align(p.width, w, layoutDirection)
-                bounds[0] = androidx.compose.ui.geometry.Rect(x.toFloat(), 0f, (x + p.width).toFloat(), p.height.toFloat())
-                onPlaced(x, 0, x + p.width, p.height)
-                p.place(x, 0)
+                val x = when {
+                    // Drawing window covers the screen: put the island exactly where it belongs.
+                    placement.fixed -> when (placement.gravity) {
+                        android.view.Gravity.LEFT -> placement.x
+                        android.view.Gravity.RIGHT -> w - placement.x - p.width
+                        else -> (w - p.width) / 2 + placement.x
+                    }
+                    placement.gravity == android.view.Gravity.LEFT -> 0
+                    placement.gravity == android.view.Gravity.RIGHT -> w - p.width
+                    else -> (w - p.width) / 2
+                }
+                bounds[0] = androidx.compose.ui.geometry.Rect(x.toFloat(), top.toFloat(), (x + p.width).toFloat(), (top + p.height).toFloat())
+                onPlaced(x, top, x + p.width, top + p.height)
+                p.place(x, top)
             }
         }
     }
@@ -320,9 +329,15 @@ fun IslandSurface(
             contentKey = { it.key },
             contentAlignment = Alignment.TopCenter,
             transitionSpec = {
-                (fadeIn(tween(durationMs(s, 220), delayMillis = durationMs(s, 60))) +
-                    scaleIn(initialScale = 0.92f, animationSpec = tween(durationMs(s, 320), easing = FastOutSlowInEasing)))
-                    .togetherWith(fadeOut(tween(durationMs(s, 100))))
+                // New content fades in a beat after the shape starts growing, from the top centre;
+                // old content fades out quickly so the two never pile up.
+                (fadeIn(tween(durationMs(s, 260), delayMillis = durationMs(s, 90), easing = LinearOutSlowInEasing)) +
+                    scaleIn(
+                        initialScale = 0.94f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f),
+                        animationSpec = tween(durationMs(s, 380), easing = FastOutSlowInEasing),
+                    ))
+                    .togetherWith(fadeOut(tween(durationMs(s, 120), easing = FastOutLinearInEasing)))
                     .using(SizeTransform(clip = true) { _, _ -> islandSpring(s) })
             },
             label = "island"

@@ -47,7 +47,7 @@ object SettingsRepository {
     // ---------------- serialisation ----------------
 
     private fun toJson(s: IslandSettings): JSONObject = JSONObject().apply {
-        put("version", 1)
+        put("version", 2)
         put("enabled", s.enabled)
         put("onboardingDone", s.onboardingDone)
         put("theme", s.theme.name)
@@ -194,7 +194,9 @@ object SettingsRepository {
             hiddenApps = o.strSet("hiddenApps", d.hiddenApps),
             hideDurationSec = o.optInt("hideDurationSec", d.hideDurationSec),
             collapseOnOutsideTouch = o.optBoolean("collapseOnOutsideTouch", d.collapseOnOutsideTouch),
-            autoCollapseSec = o.optInt("autoCollapseSec", d.autoCollapseSec),
+            // Version 2 changed the default from 8 s to 3 s; move people still on the old default.
+            autoCollapseSec = o.optInt("autoCollapseSec", d.autoCollapseSec)
+                .let { if (o.optInt("version", 1) < 2 && it == 8) d.autoCollapseSec else it },
             haptics = o.enumOr("haptics", d.haptics),
             gestures = gestures,
             notificationsEnabled = o.optBoolean("notificationsEnabled", d.notificationsEnabled),
