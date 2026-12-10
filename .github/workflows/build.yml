@@ -14,6 +14,11 @@ on:
 permissions:
   contents: write
 
+# One build per branch at a time; a newer push cancels an older in-progress build.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
