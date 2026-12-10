@@ -105,7 +105,7 @@ class TestDriver : BroadcastReceiver() {
     /** A chat message with a Reply button, posted on the channel the island treats as another app's. */
     private fun postMessage(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(NotificationParser.TEST_CHANNEL, "Device test", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(NotificationParser.TEST_CHANNEL, "Device test", NotificationManager.IMPORTANCE_DEFAULT))
         val replyIntent = Intent(context, TestDriver::class.java).putExtra("cmd", "replied")
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val pi = PendingIntent.getBroadcast(context, 7, replyIntent, flags)
@@ -159,6 +159,11 @@ class TestDriver : BroadcastReceiver() {
             append(" landscape=").append(IslandStore.landscape.value)
             append(" ringer=").append(am.ringerMode)
             append(" player=").append(TestPlayer.events.joinToString(",").ifEmpty { "none" })
+            append(" sb=").append(IslandStore.statusBarVisible.value)
+            append(" fg=").append(IslandStore.foregroundPackage.value ?: "none")
+            append(" log=").append(
+                app.openisland.core.EventLog.snapshot().takeLast(3).joinToString("|") { it.substringAfter("  ") }.replace(' ', '_').ifEmpty { "none" }
+            )
         }
         Log.i("OITEST", line)
     }

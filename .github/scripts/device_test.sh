@@ -85,6 +85,7 @@ adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
 adb install -r -g "$APK" > /dev/null || { echo "install failed"; exit 1; }
+adb shell locksettings set-disabled false > /dev/null 2>&1  # swipe-to-unlock lock screen
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 adb shell cmd notification allow_listener "$PKG/app.openisland.service.IslandNotificationListener"
 adb logcat -c
@@ -223,7 +224,9 @@ run_features() {
   expect_has "$(state g_right)" player previous "swipe right goes to the previous track"
   adb shell input swipe "$cx" "$cy" "$cx" "$((cy + 260))" 180; sleep 1.2
   shot 10-swipe-down-shortcuts
-  expect "$(state g_down)" expanded QuickPanel "swipe down opens the shortcuts"
+  s=$(state g_down)
+  expect "$s" expanded QuickPanel "swipe down opens the shortcuts"
+  info "island log after swipe down: $(field "$s" log)"
   tap $((W / 2)) $((H * 6 / 10)); sleep 1
   adb shell input tap "$cx" "$cy"; sleep 0.15; adb shell input tap "$cx" "$cy"; sleep 1
   s=$(state g_double)
@@ -253,6 +256,7 @@ run_features() {
   shot 11-paged-to-shortcuts
   s=$(state p_next)
   expect "$s" expanded QuickPanel "swiping the open island moves to the shortcuts page"
+  info "island log after paging swipe: $(field "$s" log)"
   if field "$s" player | grep -q next; then fail "paging also skipped the track"; else pass "paging doesn't skip the track"; fi
   adb shell input swipe $((W / 4)) "$mid" $((W * 4 / 5)) "$mid" 250; sleep 1.2
   expect "$(state p_back)" expanded Activity "swiping back returns to the music page"
@@ -273,9 +277,10 @@ run_features() {
   adb shell cmd audio set-ringer-mode NORMAL > /dev/null 2>&1
   drv --es cmd tile --es id torch; sleep 1
   pass "Torch tile handled (the emulator has no flashlight; no crash)"
-  before=$(adb shell ls /sdcard/Pictures/Screenshots 2>/dev/null | wc -l)
-  drv --es cmd tile --es id screenshot; sleep 3
-  after=$(adb shell ls /sdcard/Pictures/Screenshots 2>/dev/null | wc -l)
+  before=$(adb shell "find /sdcard/Pictures /sdcard/DCIM -name 'Screenshot*' 2>/dev/null" | wc -l)
+  drv --es cmd tile --es id screenshot; sleep 7
+  after=$(adb shell "find /sdcard/Pictures /sdcard/DCIM -name 'Screenshot*' 2>/dev/null" | wc -l)
+  adb shell input keyevent BACK; sleep 1; home
   [ "$after" -gt "$before" ] && pass "Screenshot tile saves a screenshot" || fail "Screenshot tile didn't save a screenshot ($before -> $after files)"
   drv --es cmd tile --es id shade; sleep 1.5
   after=$(focus_window); shot 16-tile-notification-shade
@@ -297,6 +302,7 @@ run_features() {
 
   # --- lock screen (island hidden there by default)
   adb shell input keyevent WAKEUP; sleep 2
+  info "keyguard: $(adb shell dumpsys window | grep -o 'mKeyguardShowing=[a-z]*\|isKeyguardShowing=[a-z]*' | head -1)"
   shot 18-lock-screen
   s=$(state lockscreen)
   expect "$s" locked true "lock screen is detected"
@@ -335,9 +341,10 @@ run_features() {
 
   # --- charging and low battery
   adb shell dumpsys battery set level 60
-  adb shell dumpsys battery set ac 1; adb shell dumpsys battery set status 2; sleep 1
-  shot 24-charging
+  adb shell dumpsys battery set ac 0; adb shell dumpsys battery set status 3; sleep 3
+  adb shell dumpsys battery set ac 1; adb shell dumpsys battery set status 2; sleep 0.6
   s=$(state charging)
+  shot 24-charging
   if [ "$(field "$s" transient)" = ChargingStarted ] || field "$s" acts | grep -q charg; then pass "plugging in the charger shows charging"; else fail "no charging animation (transient=$(field "$s" transient) acts=$(field "$s" acts))"; fi
   sleep 5
   adb shell dumpsys battery set ac 0; adb shell dumpsys battery set status 3; sleep 1
@@ -367,6 +374,7 @@ run_features() {
 
   # --- landscape (hidden by default) and full-screen apps
   drv --es cmd media --es title RotateSong --es art now; sleep 1.5
+  adb shell am start -n "$PKG/app.openisland.ui.MainActivity" > /dev/null; sleep 2
   adb shell settings put system accelerometer_rotation 0
   adb shell settings put system user_rotation 1; sleep 3
   shot 28-landscape
@@ -374,6 +382,7 @@ run_features() {
   expect "$s" landscape true "landscape is detected"
   expect "$s" shown false "island hides in landscape (default setting)"
   adb shell settings put system user_rotation 0; sleep 3
+  home; sleep 1
   s=$(state portrait)
   expect "$s" shown true "island returns in portrait"
   check_centred "$s" "after rotating back"
@@ -382,7 +391,12 @@ run_features() {
   shot 29-fullscreen
   expect "$(state fullscreen)" shown false "island hides in full-screen apps when that setting is on"
   home; sleep 1.5
-  expect "$(state after_fullscreen)" shown true "island returns after leaving the full-screen app"
+  s=$(state after_fullscreen)
+  if [ "$(field "$s" shown)" = true ]; then pass "island returns after leaving the full-screen app"
+  else
+    sleep 4; s=$(state after_fullscreen_late)
+    fail "island didn't come back after leaving the full-screen app (4 s later shown=$(field "$s" shown), status bar seen=$(field "$s" sb), app=$(field "$s" fg))"
+  fi
   drv --es cmd hide_in_fullscreen --es on false
   drv --es cmd stop; sleep 1
 }

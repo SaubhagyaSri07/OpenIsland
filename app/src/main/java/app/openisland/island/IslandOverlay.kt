@@ -358,6 +358,7 @@ private fun ExpandedBody(
 
 private fun fire(s: IslandSettings, g: Gesture) {
     val binding = s.gesture(g)
+    app.openisland.core.EventLog.log("gesture ${g.name} -> ${binding.action.name}")
     if (binding.action == GestureAction.NONE) return
     IslandController.haptic()
     IslandController.perform(binding)
@@ -392,9 +393,11 @@ private fun Modifier.islandGestures(s: IslandSettings, expanded: Boolean): Modif
         var total = Offset.Zero
         detectDragGestures(
             onDragStart = { total = Offset.Zero },
+            onDragCancel = { app.openisland.core.EventLog.log("swipe cancelled") },
             onDragEnd = {
                 val dx = total.x
                 val dy = total.y
+                app.openisland.core.EventLog.log("swipe ${dx.toInt()},${dy.toInt()} px" + if (expanded) " (open)" else "")
                 if (maxOf(abs(dx), abs(dy)) < threshold) return@detectDragGestures
                 val g = if (abs(dy) > abs(dx)) {
                     if (dy < 0) Gesture.SWIPE_UP else Gesture.SWIPE_DOWN

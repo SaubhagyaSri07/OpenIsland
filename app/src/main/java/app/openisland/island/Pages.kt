@@ -83,6 +83,7 @@ fun IslandPages(
     if (interactive) {
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.settledPage }.collect { index ->
+                app.openisland.core.EventLog.log("page $index of ${currentPages.size}")
                 val page = currentPages.getOrNull(index) ?: return@collect
                 val open = IslandStore.expanded.value ?: return@collect
                 val next = page.toExpanded()
