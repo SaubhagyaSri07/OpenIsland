@@ -148,6 +148,11 @@ class TestDriver : BroadcastReceiver() {
             append("label=").append(label)
             append(" attached=").append(IslandController.isAttached)
             append(" a11y=").append(IslandController.hostIsAccessibility)
+            append(" svc=").append(app.openisland.service.IslandAccessibilityService.instance != null)
+            append(" errs=").append(
+                app.openisland.core.EventLog.snapshot().filter { it.contains("fail") || it.contains("rror") }.takeLast(2)
+                    .joinToString("|") { it.substringAfter("  ") }.replace(' ', '_').ifEmpty { "none" }
+            )
             append(" window=").append(IslandController.windowModeName())
             append(" win=").append(IslandController.windowSize())
             append(" expanded=").append(IslandStore.expanded.value?.let { it::class.simpleName } ?: "none")

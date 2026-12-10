@@ -28,11 +28,14 @@ tap() { adb shell input tap "$1" "$2"; }
 
 # Prints the OITEST state line for a label, e.g. "label=open attached=true ... island=12,0,1068,500".
 state() {
-  adb logcat -c
+  adb logcat -c -b main   # main buffer only: the crash buffer must survive for the crash check
   drv --es cmd dump --es label "$1"
-  sleep 0.4
-  local line
-  line=$(adb logcat -d -s OITEST:I | grep "label=$1 " | tail -1 | sed 's/.*OITEST: //')
+  local line="" n
+  for n in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 0.3
+    line=$(adb logcat -d -b main -s OITEST:I | grep "label=$1 " | tail -1 | sed 's/.*OITEST: //')
+    [ -n "$line" ] && break
+  done
   echo "$line" | tee -a "$DIR/states.txt" >&2
   echo "$line"
 }
@@ -88,7 +91,7 @@ adb install -r -g "$APK" > /dev/null || { echo "install failed"; exit 1; }
 adb shell locksettings set-disabled false > /dev/null 2>&1  # swipe-to-unlock lock screen
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 adb shell cmd notification allow_listener "$PKG/app.openisland.service.IslandNotificationListener"
-adb logcat -c
+adb logcat -c -b all
 
 run_mode() {
   MODE=$1
@@ -115,7 +118,13 @@ run_mode() {
   local s
   s=$(state idle)
   if [ "$(field "$s" attached)" = true ]; then pass "$MODE: island is showing"; else fail "$MODE: island did not appear"; return; fi
-  [ "$MODE" = accessibility ] && { [ "$(field "$s" a11y)" = true ] && pass "$MODE: running as accessibility overlay" || fail "$MODE: not using the accessibility overlay"; }
+  if [ "$MODE" = accessibility ]; then
+    if [ "$(field "$s" a11y)" = true ]; then pass "$MODE: running as accessibility overlay"
+    else
+      fail "$MODE: not using the accessibility overlay (service connected: $(field "$s" svc); $(field "$s" errs))"
+      info "accessibility state: $(adb shell dumpsys accessibility | grep -io 'Bound services:{[^}]*}\|Enabled services:{[^}]*}' | tr '\n' ' ')"
+    fi
+  fi
   shot 01-idle
   check_centred "$s" "idle"
 
@@ -357,9 +366,9 @@ run_features() {
   expect "$s" notif Aisha "a chat message appears in the island"
   drv --es cmd expand_notification; sleep 1.2
   shot 20-message-open
-  adb logcat -c
+  adb logcat -c -b main
   drv --es cmd reply --es text "On_my_way"; sleep 1.5
-  if adb logcat -d -s OITEST:I | grep -q "label=replied text=On_my_way"; then pass "a reply sent from the island reaches the app"; else fail "the reply did not reach the app"; fi
+  if adb logcat -d -b main -s OITEST:I | grep -q "label=replied text=On_my_way"; then pass "a reply sent from the island reaches the app"; else fail "the reply did not reach the app"; fi
   drv --es cmd collapse; sleep 0.5
 
   # --- timer and stopwatch
