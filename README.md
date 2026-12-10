@@ -40,6 +40,8 @@
 | **Make it yours** | Themes (including Material You), five shapes, colours, borders, size, position and animation speed |
 | **OLED-friendly** | Burn-in protection that slowly dims content that doesn't change |
 
+**See every screen:** the [screenshot gallery](https://github.com/SaubhagyaSri07/OpenIsland/tree/screenshots) is redrawn automatically with each update: every island state, every settings screen, small and large phones, dark and light.
+
 <details>
 <summary><b>Full feature list and comparison with Expressive Island</b></summary>
 
@@ -129,7 +131,9 @@ Open <b>OpenIsland → Diagnostics & support → Share diagnostic report</b>, th
 ./gradlew assembleRelease
 ```
 
-**CI:** every push to `main` builds a release APK. When the signing secrets are present, it publishes a GitHub release `v1.0.<run>`, and the newest one is always at `releases/latest/download/OpenIsland.apk`.
+**Automatic checks:** every push runs Robolectric tests that render every island state and settings screen (saved to the `screenshots` branch), sweep extreme and imported settings for crashes, and test settings storage and notification parsing. Nothing is released unless they all pass.
+
+**CI:** every push to `main` builds a release APK once the checks pass. When the signing secrets are present, it publishes a GitHub release `v1.0.<run>`, and the newest one is always at `releases/latest/download/OpenIsland.apk`.
 
 **Signing:** set the repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Releases are only published when they're set, so every public APK can update the previous one.
 
