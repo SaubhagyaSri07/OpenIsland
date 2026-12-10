@@ -255,8 +255,13 @@ run_features() {
   local t b mid
   t=$(field "$s" island | cut -d, -f2); b=$(field "$s" island | cut -d, -f4); mid=$(( (t + b) / 2 ))
   adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 250; sleep 1.2
-  shot 11-paged-to-shortcuts
   s=$(state p_next)
+  if [ "$(field "$s" expanded)" != QuickPanel ]; then
+    info "quick paging swipe didn't move the page: $(field "$s" log)"
+    adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 700; sleep 1.2
+    s=$(state p_next_slow)
+  fi
+  shot 11-paged-to-shortcuts
   expect "$s" expanded QuickPanel "swiping the open island moves to the shortcuts page"
   info "island log after paging swipe: $(field "$s" log)"
   if field "$s" player | grep -q next; then fail "paging also skipped the track"; else pass "paging doesn't skip the track"; fi

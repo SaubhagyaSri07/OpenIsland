@@ -142,6 +142,26 @@ object IslandController {
 
     fun haptic() = Haptics.perform(app, SettingsRepository.current.haptics)
 
+    /**
+     * A swipe on the island. When the island is open only swipe up does something (closes it);
+     * left/right there belong to the pages.
+     */
+    fun swipe(g: app.openisland.settings.Gesture, source: String = "") {
+        if (IslandStore.expanded.value != null) {
+            if (g == app.openisland.settings.Gesture.SWIPE_UP) {
+                EventLog.log("gesture SWIPE_UP -> close$source")
+                haptic()
+                IslandStore.collapse()
+            }
+            return
+        }
+        val binding = SettingsRepository.current.gesture(g)
+        EventLog.log("gesture ${g.name} -> ${binding.action.name}$source")
+        if (binding.action == GestureAction.NONE) return
+        haptic()
+        perform(binding)
+    }
+
     fun perform(binding: GestureBinding) {
         val f = focus()
         when (binding.action) {

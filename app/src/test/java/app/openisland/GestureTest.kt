@@ -68,6 +68,15 @@ class GestureTest {
     }
 
     @Test
+    fun quickFlickWithFewTouchPointsStillCounts() {
+        IslandStore.putActivity(Samples.media)
+        compose.waitForIdle()
+        compose.onNodeWithTag("island").performTouchInput { swipeDown(startY = centerY, endY = centerY + 160f, durationMillis = 30) }
+        compose.waitForIdle()
+        assertEquals(Expanded.QuickPanel, IslandStore.expanded.value)
+    }
+
+    @Test
     fun swipeUpOnCompactIslandDismissesMusic() {
         IslandStore.putActivity(Samples.media)
         compose.waitForIdle()

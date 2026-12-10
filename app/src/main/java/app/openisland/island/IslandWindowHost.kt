@@ -34,6 +34,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
+import app.openisland.settings.Gesture
 import kotlinx.coroutines.launch
 
 /** Gives a ComposeView living in a WindowManager window the owners Compose expects. */
@@ -74,10 +77,21 @@ private class IslandRootLayout(
     private val onOutside: () -> Unit,
     private val onBack: () -> Unit,
     private val onInsets: (WindowInsets) -> Unit,
+    /** Android took over a touch (ACTION_CANCEL); gets the movement so far and where it started. */
+    private val onSystemCancel: (downX: Float, downY: Float, dx: Float, dy: Float) -> Unit = { _, _, _, _ -> },
 ) : FrameLayout(context) {
     private var moves = 0
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; lastX = ev.x; lastY = ev.y }
+            MotionEvent.ACTION_MOVE -> { lastX = ev.x; lastY = ev.y }
+            MotionEvent.ACTION_CANCEL -> onSystemCancel(downX, downY, lastX - downX, lastY - downY)
+        }
         if (app.openisland.BuildConfig.DEBUG) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { moves = 0; app.openisland.core.EventLog.log("touch down ${ev.x.toInt()},${ev.y.toInt()}") }
@@ -126,6 +140,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     private var root: IslandRootLayout? = null
     private var settingsJob: Job? = null
     private var shiftJob: Job? = null
+    private var insetsJob: Job? = null
     /** Burn-in protection: the window drifts by 1 dp around its spot every 90 s. */
     private var shiftIndex = 0
     private var focusable = false
@@ -226,9 +241,12 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
             },
             onInsets = { insets ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    IslandStore.statusBarVisible.value = insets.isVisible(WindowInsets.Type.statusBars())
+                    val sb = insets.isVisible(WindowInsets.Type.statusBars())
+                    if (sb != IslandStore.statusBarVisible.value) app.openisland.core.EventLog.log("status bar ${if (sb) "shown" else "hidden"}")
+                    IslandStore.statusBarVisible.value = sb
                 }
-            }
+            },
+            onSystemCancel = { x, y, dx, dy -> onSystemTookSwipe(x, y, dx, dy) },
         )
         owner.attach(layout)
         val compose = ComposeView(context).apply {
@@ -256,6 +274,17 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
                 .distinctUntilChanged()
                 .collect { applyPosition(SettingsRepository.current); update() }
         }
+        insetsJob = IslandStore.scope.launch {
+            launch {
+                IslandStore.foregroundPackage.drop(1).distinctUntilChanged().collect {
+                    if (!IslandStore.statusBarVisible.value) recheckStatusBar(assumeShown = true)
+                }
+            }
+            while (true) {
+                delay(2000)
+                if (!IslandStore.statusBarVisible.value) recheckStatusBar(assumeShown = false)
+            }
+        }
         shiftJob = IslandStore.scope.launch {
             while (true) {
                 delay(90_000)
@@ -270,6 +299,36 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         }
     }
 
+    /**
+     * Android sometimes takes a vertical swipe that starts in the status-bar strip away from us after
+     * the first movement (ACTION_CANCEL), so the island never sees the rest of it. When that happens
+     * to a swipe that started on the island, treat it as the swipe the person was making.
+     */
+    private fun onSystemTookSwipe(downX: Float, downY: Float, dx: Float, dy: Float) {
+        if (!islandBoundsInWindow.contains(downX.toInt(), downY.toInt())) return
+        val min = 4 * density
+        val full = 36 * density // longer swipes are already recognised by the island itself
+        if (abs(dy) <= abs(dx) || abs(dy) < min || abs(dy) >= full) return
+        IslandController.swipe(if (dy > 0) Gesture.SWIPE_DOWN else Gesture.SWIPE_UP, " (taken by system)")
+    }
+
+    /**
+     * Backup for full-screen detection: the overlay doesn't always get told when the status bar comes
+     * back, so re-check when the foreground app changes and every couple of seconds while hidden.
+     */
+    private fun recheckStatusBar(assumeShown: Boolean) {
+        val r = root ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        r.requestApplyInsets()
+        if (assumeShown) {
+            // A new app is in front: show the island; if that app is full screen, the insets update
+            // that follows hides it again.
+            IslandStore.statusBarVisible.value = true
+        } else {
+            r.rootWindowInsets?.let { IslandStore.statusBarVisible.value = it.isVisible(WindowInsets.Type.statusBars()) }
+        }
+    }
+
     private data class PositionKey(
         val x: Float, val y: Float, val alignment: IslandAlignment, val auto: Boolean,
         val height: Float, val style: IslandStyle, val landscape: Boolean,
@@ -278,6 +337,7 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     fun detach() {
         settingsJob?.cancel()
         shiftJob?.cancel()
+        insetsJob?.cancel()
         root?.let { runCatching { wm.removeViewImmediate(it) } }
         root = null
         owner.destroy()

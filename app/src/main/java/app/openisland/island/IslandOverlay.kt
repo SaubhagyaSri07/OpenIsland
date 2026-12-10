@@ -16,7 +16,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
@@ -391,33 +393,34 @@ private fun Modifier.islandGestures(s: IslandSettings, expanded: Boolean): Modif
         )
     }
     .pointerInput(s.gestures, expanded) {
+        // Swipes, measured from where the finger went down to where it lifted, so a quick flick with
+        // few touch points still counts. Skipped when something inside (pages, seek bar) scrolled,
+        // and after a long press.
         val threshold = 36.dp.toPx()
-        var total = Offset.Zero
-        detectDragGestures(
-            onDragStart = { total = Offset.Zero },
-            onDragCancel = { app.openisland.core.EventLog.log("swipe cancelled") },
-            onDragEnd = {
-                val dx = total.x
-                val dy = total.y
-                app.openisland.core.EventLog.log("swipe ${dx.toInt()},${dy.toInt()} px" + if (expanded) " (open)" else "")
-                if (maxOf(abs(dx), abs(dy)) < threshold) return@detectDragGestures
-                val g = if (abs(dy) > abs(dx)) {
-                    if (dy < 0) Gesture.SWIPE_UP else Gesture.SWIPE_DOWN
-                } else {
-                    if (dx < 0) Gesture.SWIPE_LEFT else Gesture.SWIPE_RIGHT
-                }
-                if (expanded) {
-                    if (g == Gesture.SWIPE_UP) {
-                        IslandController.haptic()
-                        IslandStore.collapse()
-                    }
-                } else fire(s, g)
-            },
-            onDrag = { change, amount ->
-                change.consume()
-                total += amount
+        val longPressMs = viewConfiguration.longPressTimeoutMillis
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var last = down.position
+            var childScrolled = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.isConsumed && change.positionChange() != Offset.Zero) childScrolled = true
+                last = change.position
+                if (!change.pressed) break
             }
-        )
+            val held = (SystemClock.uptimeMillis() - down.uptimeMillis)
+            val d = last - down.position
+            if (childScrolled || held >= longPressMs || maxOf(abs(d.x), abs(d.y)) < threshold) return@awaitEachGesture
+            app.openisland.core.EventLog.log("swipe ${d.x.toInt()},${d.y.toInt()} px" + if (expanded) " (open)" else "")
+            val g = if (abs(d.y) > abs(d.x)) {
+                if (d.y < 0) Gesture.SWIPE_UP else Gesture.SWIPE_DOWN
+            } else {
+                if (d.x < 0) Gesture.SWIPE_LEFT else Gesture.SWIPE_RIGHT
+            }
+            if (expanded && g != Gesture.SWIPE_UP) return@awaitEachGesture
+            IslandController.swipe(g)
+        }
     }
 
 @Composable

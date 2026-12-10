@@ -79,6 +79,14 @@ fun IslandPages(
         if (idx >= 0 && idx != pagerState.currentPage) pagerState.animateScrollToPage(idx)
     }
 
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
+            app.openisland.core.EventLog.log(
+                if (scrolling) "pages scrolling" else "pages stopped at ${pagerState.currentPage} (${"%.2f".format(pagerState.currentPageOffsetFraction)})"
+            )
+        }
+    }
+
     // Swiping tells the island which card is open, so auto-collapse and notification timing follow it.
     if (interactive) {
         LaunchedEffect(pagerState) {
