@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
@@ -80,7 +82,7 @@ import kotlin.math.abs
 
 /** Root of the overlay window. */
 @Composable
-fun IslandOverlay(@Suppress("UNUSED_PARAMETER") host: IslandWindowHost) {
+fun IslandOverlay(host: IslandWindowHost) {
     val s by SettingsRepository.settings.collectAsState()
     val activities by IslandStore.activities.collectAsState()
     val notification by IslandStore.notification.collectAsState()
@@ -116,7 +118,35 @@ fun IslandOverlay(@Suppress("UNUSED_PARAMETER") host: IslandWindowHost) {
     val artColor = mediaFor(focus, expanded, activities)?.artColor
     val colors = rememberIslandColors(s, artColor)
 
+    // Window sizing: grow once to a roomy fixed size before anything animates, let the animation run
+    // inside it, and shrink back to hugging the island only after it has settled.
+    val key = displayKey(focus, expanded)
+    val isOpen = expanded != null
+    LaunchedEffect(key, isOpen, visible) {
+        host.ensureRoom(if (isOpen) WindowMode.EXPANDED_ENVELOPE else WindowMode.COMPACT_ENVELOPE)
+        if (!isOpen) {
+            kotlinx.coroutines.delay(durationMs(s, 520).toLong())
+            host.setMode(WindowMode.TIGHT)
+        } else {
+            host.setMode(WindowMode.EXPANDED_ENVELOPE)
+        }
+    }
+    val mode by host.mode.collectAsState()
+    val gravity by host.horizontalGravity.collectAsState()
+    val align = when (gravity) {
+        android.view.Gravity.LEFT -> Alignment.TopStart
+        android.view.Gravity.RIGHT -> Alignment.TopEnd
+        else -> Alignment.TopCenter
+    }
+    val rootModifier = if (mode == WindowMode.TIGHT) Modifier else Modifier
+        .fillMaxSize()
+        // Tapping the empty part of the window around an open island closes it.
+        .pointerInput(isOpen) {
+            detectTapGestures(onTap = { if (isOpen) IslandStore.collapse() })
+        }
+
     IslandThemeProvider(s, colors) {
+      Box(rootModifier, contentAlignment = align) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMs(s, 200))) + scaleIn(initialScale = 0.6f, animationSpec = islandSpring(s)),
@@ -134,6 +164,7 @@ fun IslandOverlay(@Suppress("UNUSED_PARAMETER") host: IslandWindowHost) {
                 }
             }
         }
+      }
     }
 }
 
@@ -250,9 +281,9 @@ fun IslandSurface(
             contentKey = { it.key },
             contentAlignment = Alignment.TopCenter,
             transitionSpec = {
-                (fadeIn(tween(durationMs(s, 220), delayMillis = durationMs(s, 70))) +
-                    scaleIn(initialScale = 0.94f, animationSpec = tween(durationMs(s, 260))))
-                    .togetherWith(fadeOut(tween(durationMs(s, 110))))
+                (fadeIn(tween(durationMs(s, 150), delayMillis = durationMs(s, 40))) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(durationMs(s, 200))))
+                    .togetherWith(fadeOut(tween(durationMs(s, 80))))
                     .using(SizeTransform(clip = true) { _, _ -> islandSpring(s) })
             },
             label = "island"
@@ -302,8 +333,8 @@ private fun Modifier.islandGestures(s: IslandSettings, expanded: Boolean): Modif
     .pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
-                awaitPointerEvent(PointerEventPass.Initial)
-                IslandStore.touch()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press || event.type == PointerEventType.Release) IslandStore.touch()
             }
         }
     }

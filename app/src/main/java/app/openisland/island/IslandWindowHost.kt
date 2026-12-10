@@ -98,6 +98,15 @@ private class IslandRootLayout(
 }
 
 /**
+ * How big the overlay window is.
+ * TIGHT wraps the island exactly, so everything around it stays touchable.
+ * The two envelopes are fixed, roomier sizes used while the island animates or is open, so the
+ * window doesn't have to be resized on every animation frame (each resize is a round trip to the
+ * window manager and makes animations stutter and flicker).
+ */
+enum class WindowMode { TIGHT, COMPACT_ENVELOPE, EXPANDED_ENVELOPE }
+
+/**
  * Owns the overlay window. Works with either an application overlay (foreground service)
  * or an accessibility overlay (draws above the status bar).
  */
@@ -111,6 +120,50 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     private var shiftIndex = 0
     private var focusable = false
     private val density get() = context.resources.displayMetrics.density
+
+    private val _mode = kotlinx.coroutines.flow.MutableStateFlow(WindowMode.TIGHT)
+    val mode: kotlinx.coroutines.flow.StateFlow<WindowMode> = _mode
+
+    /** Where the island sits inside an envelope, matching the window's gravity. */
+    private val _horizontal = kotlinx.coroutines.flow.MutableStateFlow(Gravity.CENTER_HORIZONTAL)
+    val horizontalGravity: kotlinx.coroutines.flow.StateFlow<Int> = _horizontal
+
+    /** Grow to at least [mode] (never shrinks). */
+    fun ensureRoom(mode: WindowMode) {
+        if (mode.ordinal > _mode.value.ordinal) setMode(mode)
+    }
+
+    fun setMode(mode: WindowMode) {
+        if (_mode.value == mode && root != null) return
+        _mode.value = mode
+        applySize(SettingsRepository.current)
+        update()
+    }
+
+    private fun applySize(s: IslandSettings) {
+        val screenW = screenWidth()
+        // Wide enough for the open card, the widest pill, or a pill plus its side bubble.
+        val contentDp = maxOf(
+            minOf(s.expandedWidthDp, screenW / density - 16f),
+            s.compactActivityWidthDp + s.collapsedHeightDp + 6f,
+            s.collapsedWidthDp,
+        )
+        val width = ((contentDp + 28f) * density).toInt().coerceAtMost(screenW)
+        when (_mode.value) {
+            WindowMode.TIGHT -> {
+                params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT
+            }
+            WindowMode.COMPACT_ENVELOPE -> {
+                params.width = width
+                params.height = ((s.collapsedHeightDp + 90f) * density).toInt()
+            }
+            WindowMode.EXPANDED_ENVELOPE -> {
+                params.width = width
+                params.height = (screenHeight() * 0.85f).toInt()
+            }
+        }
+    }
 
     val isAccessibilityOverlay: Boolean
         get() = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -255,6 +308,8 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
         if (s.style == IslandStyle.NOTCH) y = 0
         y += (s.offsetYDp * density).toInt()
         val (dx, dy) = SHIFTS[shiftIndex]
+        _horizontal.value = params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+        applySize(s)
         params.x = x + (dx * density).toInt()
         params.y = (y + (dy * density).toInt()).let { if (s.style == IslandStyle.NOTCH) it.coerceAtLeast(0) else it }
     }
@@ -262,6 +317,10 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
     private fun screenWidth(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wm.currentWindowMetrics.bounds.width()
         else context.resources.displayMetrics.widthPixels
+
+    private fun screenHeight(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wm.currentWindowMetrics.bounds.height()
+        else context.resources.displayMetrics.heightPixels
 
     private fun statusBarHeight(): Int {
         val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
