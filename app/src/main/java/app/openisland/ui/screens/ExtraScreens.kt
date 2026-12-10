@@ -1,5 +1,6 @@
 package app.openisland.ui.screens
 
+import androidx.compose.foundation.selection.selectable
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.layout.Box
@@ -146,20 +147,25 @@ private fun Pad(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 fun BurnInSection() {
     val s = SettingsRepository.settings.collectAsState().value
-    Section("Burn-in protection", footer = "Also shifts the island by 1 dp every 90 seconds so the same pixels aren't lit constantly.") {
+    Section("Screen care", footer = "Also moves the island by a tiny amount every 90 seconds so the same pixels aren't lit all the time.") {
         SwitchRow(
-            "Adaptive burn-in protection", s.burnInProtection,
+            "Protect screen from burn-in", s.burnInProtection,
             { v -> SettingsRepository.update { it.copy(burnInProtection = v) } },
-            "Gradually dims persistent island content to help reduce OLED pixel wear."
+            "Slowly dims things that stay on the island a long time, to protect OLED screens."
         )
         if (s.burnInProtection) {
-            Text("Protection level", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            Text("How strong", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
             BurnInLevel.entries.forEach { level ->
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = s.burnInLevel == level, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                            SettingsRepository.update { it.copy(burnInLevel = level) }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = s.burnInLevel == level, onClick = { SettingsRepository.update { it.copy(burnInLevel = level) } })
+                    RadioButton(selected = s.burnInLevel == level, onClick = null)
                     Column(Modifier.padding(vertical = 6.dp)) {
                         Text(level.label, style = MaterialTheme.typography.bodyLarge)
                         Text(level.description, style = MaterialTheme.typography.bodySmall, color = TextDim)

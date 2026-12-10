@@ -26,6 +26,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.openisland.ui.components.ScrollScreen
+import app.openisland.ui.components.Undo
+import app.openisland.ui.screens.ActivitiesScreen
+import app.openisland.ui.screens.MoreScreen
+import app.openisland.ui.screens.SearchEntry
+import app.openisland.ui.screens.SearchScreen
+import app.openisland.ui.screens.Tab
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,10 +55,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.openisland.core.WidgetHostManager
 import app.openisland.service.IslandServices
@@ -100,14 +117,14 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** Lets the island open a specific settings screen (e.g. "Edit shortcuts"). */
+    /** Lets the island (and links) open a specific settings screen (e.g. "Edit shortcuts"). */
     private fun handleIntent(intent: Intent?) {
-        when (intent?.getStringExtra(EXTRA_SCREEN)) {
-            "shortcuts" -> if (stack.lastOrNull() != Screen.Shortcuts) stack.add(Screen.Shortcuts)
-            null -> Unit
-            else -> SCREENS[intent.getStringExtra(EXTRA_SCREEN)]?.let { if (stack.lastOrNull() != it) stack.add(it) }
-        }
-        intent?.removeExtra(EXTRA_SCREEN)
+        if (intent == null) return
+        val name = intent.getStringExtra(EXTRA_SCREEN) ?: return
+        intent.removeExtra(EXTRA_SCREEN)
+        val target = SCREENS[name] ?: return
+        val tab = Tab.entries.firstOrNull { it.root == target }
+        if (tab != null) selectTab(tab) else if (stack.lastOrNull() != target) stack.add(target)
     }
 
     override fun onResume() {
@@ -117,26 +134,78 @@ class MainActivity : ComponentActivity() {
         IslandServices.sync(this)
     }
 
+    /** A section to scroll to on the next screen shown (from search). */
+    private var jump by mutableStateOf<Pair<Screen, String>?>(null)
+
     private fun navigate(screen: Screen) { stack.add(screen) }
     private fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    private fun selectTab(tab: Tab) {
+        stack.clear()
+        stack.add(tab.root)
+    }
+
+    private fun openFromSearch(e: SearchEntry) {
+        val tab = Tab.entries.firstOrNull { it.root == e.screen }
+        if (tab != null) selectTab(tab) else {
+            // Search sits on top of a tab; replace it with the result.
+            if (stack.lastOrNull() == Screen.Search) stack.removeAt(stack.lastIndex)
+            stack.add(e.screen)
+        }
+        jump = e.section?.let { e.screen to it }
+    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun AppRoot() {
         val current = stack.last()
-        BackHandler(enabled = stack.size > 1) { back() }
+        val tab = Tab.entries.firstOrNull { it.root == stack.first() } ?: Tab.ISLAND
+        val atRoot = stack.size == 1
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) {
+            Undo.offers.collect { offer ->
+                val result = snackbar.showSnackbar(offer.message, actionLabel = "Undo", duration = SnackbarDuration.Short)
+                if (result == SnackbarResult.ActionPerformed) SettingsRepository.update { offer.before }
+            }
+        }
+        // Back: go up a level; at the top of another tab, go to the Island tab first.
+        BackHandler(enabled = stack.size > 1 || tab != Tab.ISLAND) {
+            if (stack.size > 1) back() else selectTab(Tab.ISLAND)
+        }
         Scaffold(
             topBar = {
-                if (current != Screen.Home) {
-                    TopAppBar(
-                        title = { Text(current.title, style = MaterialTheme.typography.titleLarge) },
-                        navigationIcon = {
-                            IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-                    )
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (atRoot && tab == Tab.ISLAND) "OpenIsland" else current.title,
+                            style = if (atRoot) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                        )
+                    },
+                    navigationIcon = {
+                        if (!atRoot) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    },
+                    actions = {
+                        if (current != Screen.Search) {
+                            IconButton(onClick = { navigate(Screen.Search) }) { Icon(Icons.Rounded.Search, "Search settings") }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                )
+            },
+            bottomBar = {
+                if (atRoot) {
+                    NavigationBar {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = t == tab,
+                                onClick = { selectTab(t) },
+                                icon = { Icon(t.icon, null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
                 }
             },
+            snackbarHost = { SnackbarHost(snackbar) },
             containerColor = MaterialTheme.colorScheme.background,
         ) { padding ->
             AnimatedContent(
@@ -149,15 +218,20 @@ class MainActivity : ComponentActivity() {
                 label = "screens",
                 modifier = Modifier.padding(padding)
             ) { screen ->
+                val jumpTo = jump?.takeIf { it.first == screen }?.second
+                val jumped = { jump = null }
                 Box(Modifier.fillMaxSize()) {
                     when (screen) {
                         is Screen.AppPicker -> AppPickerScreen(screen.target, screen.gesture) { back() }
                         Screen.WidgetPicker -> WidgetPickerScreen { info -> startWidgetBinding(info) }
-                        else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Screen.Appearance -> AppearanceScreen(jumpTo, jumped) { navigate(it) }
+                        else -> ScrollScreen(jumpTo, jumped) {
                             when (screen) {
                                 Screen.Home -> HomeScreen(refresh) { navigate(it) }
+                                Screen.Activities -> ActivitiesScreen { navigate(it) }
+                                Screen.More -> MoreScreen(refresh) { navigate(it) }
+                                Screen.Search -> SearchScreen { openFromSearch(it) }
                                 Screen.Permissions -> PermissionsScreen(refresh)
-                                Screen.Appearance -> AppearanceScreen()
                                 Screen.Notifications -> NotificationsScreen { navigate(it) }
                                 Screen.Integrations -> IntegrationsScreen { navigate(it) }
                                 Screen.Gestures -> GesturesScreen { navigate(it) }
@@ -235,10 +309,12 @@ class MainActivity : ComponentActivity() {
 
         /** Screens that can be opened directly (support links, device tests). */
         val SCREENS: Map<String, Screen> = mapOf(
-            "permissions" to Screen.Permissions, "appearance" to Screen.Appearance, "notifications" to Screen.Notifications,
+            "home" to Screen.Home, "look" to Screen.Appearance, "appearance" to Screen.Appearance,
+            "activities" to Screen.Activities, "more" to Screen.More, "search" to Screen.Search,
+            "permissions" to Screen.Permissions, "notifications" to Screen.Notifications,
             "integrations" to Screen.Integrations, "gestures" to Screen.Gestures, "behaviour" to Screen.Behaviour,
             "tools" to Screen.Tools, "about" to Screen.About, "calibration" to Screen.Calibration,
-            "diagnostics" to Screen.Diagnostics, "widget" to Screen.WidgetPicker,
+            "diagnostics" to Screen.Diagnostics, "widget" to Screen.WidgetPicker, "shortcuts" to Screen.Shortcuts,
         )
         private const val REQ_CONFIGURE = 4711
     }

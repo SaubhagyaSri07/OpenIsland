@@ -32,17 +32,18 @@ enum class IdleMode(val label: String) {
 
 /** What the island does when the phone shows its own heads-up pop-up for the same notification. */
 enum class SystemPopupMode(val label: String, val description: String) {
-    STEP_ASIDE("Step aside", "The island hides while the phone's own pop-up is on screen, so they never overlap"),
-    ISLAND_ONLY("Island only", "Notifications appear in the island. Turn off the phone's pop-ups for those apps below"),
+    STEP_ASIDE("Make room for the phone's pop-up", "The island hides while the phone's own pop-up is on screen, so they never overlap"),
+    ISLAND_ONLY("Show in the island only", "Turn off the phone's pop-ups for those apps (below) so messages appear only in the island"),
     BOTH("Show both", "The island and the phone's pop-up both appear (they may overlap)")
 }
 
-enum class NotificationMode(val label: String) { COMPACT("Minimised pill"), EXPANDED("Expanded card") }
+enum class NotificationMode(val label: String) { COMPACT("Small pill"), EXPANDED("Full card") }
 
 enum class AppFilterMode(val label: String) { ALL_EXCEPT("All apps except selected"), ONLY_SELECTED("Only selected apps") }
 
+/** Music visualiser in the island: an animation only, never live audio (no microphone access). */
 enum class VisualizerMode(val label: String) {
-    OFF("Off"), ANIMATED("Animated (no permission)"), REAL("Real audio (needs microphone permission)")
+    OFF("Off"), ANIMATED("On")
 }
 
 enum class HapticPattern(val label: String) {
@@ -103,6 +104,8 @@ data class IslandSettings(
     // Master
     val enabled: Boolean = true,
     val onboardingDone: Boolean = false,
+    /** The person chose to run without the accessibility service (no taps on the island). */
+    val a11yTipDismissed: Boolean = false,
 
     // Appearance
     val theme: IslandTheme = IslandTheme.DARK,

@@ -20,7 +20,6 @@
     <!-- Switching to Silent / Do Not Disturb from the sound-mode shortcut -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Optional: real audio visualiser (android.media.audiofx.Visualizer) -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- Lets the "Unrestricted battery" button open the direct system prompt -->

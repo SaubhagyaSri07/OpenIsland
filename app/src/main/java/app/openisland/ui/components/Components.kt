@@ -1,5 +1,31 @@
 package app.openisland.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,23 +77,104 @@ import app.openisland.ui.theme.TextDim
 
 @Composable
 fun Section(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val jump = LocalJump.current
+    val isTarget = jump != null && title != null && title.equals(jump.section, ignoreCase = true)
+    var contentY by remember { mutableStateOf<Float?>(null) }
+    var flash by remember { mutableStateOf(false) }
+    if (isTarget) {
+        LaunchedEffect(contentY) {
+            val y = contentY ?: return@LaunchedEffect
+            jump!!.scroll.animateScrollTo((y - 8f).toInt().coerceAtLeast(0))
+            flash = true
+            jump.done()
+            kotlinx.coroutines.delay(1600)
+            flash = false
+        }
+    }
+    val flashColor by androidx.compose.animation.animateColorAsState(
+        if (flash) MaterialTheme.colorScheme.primary else Color.Transparent, label = "jump"
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .then(
+                if (isTarget) Modifier.onGloballyPositioned { c ->
+                    if (contentY == null) contentY = c.positionInRoot().y - jump!!.viewportTop() + jump.scroll.value
+                } else Modifier
+            )
+    ) {
         if (title != null) {
             Text(
                 title.uppercase(),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextDim,
-                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() }
             )
         }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(2.dp, flashColor, RoundedCornerShape(22.dp)),
             content = content
         )
-        if (footer != null) {
-            Text(footer, style = MaterialTheme.typography.bodySmall, color = TextDim, modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp))
-        }
+        if (footer != null) Footer(footer)
     }
+}
+
+/** Short footers show in full; long ones show their first sentence and a "Learn more" link. */
+@Composable
+private fun Footer(text: String) {
+    val firstEnd = text.indexOf(". ").takeIf { it in 20..140 }
+    if (text.length <= 140 || firstEnd == null) {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = TextDim, modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp))
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp).animateContentSize()) {
+        Text(if (open) text else text.substring(0, firstEnd + 1), style = MaterialTheme.typography.bodySmall, color = TextDim)
+        Text(
+            if (open) "Show less" else "Learn more",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = !open }
+                .minimumInteractiveComponentSize()
+                .padding(vertical = 4.dp),
+        )
+    }
+}
+
+/** Where a search result should land: the section to scroll to on the screen just opened. */
+class JumpTarget(val section: String, val scroll: ScrollState, val viewportTop: () -> Float, val done: () -> Unit)
+
+val LocalJump = staticCompositionLocalOf<JumpTarget?> { null }
+
+/** A scrolling screen body that can scroll to a section picked in search. */
+@Composable
+fun ScrollScreen(jumpTo: String?, onJumped: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    var top by remember { mutableFloatStateOf(0f) }
+    val target = jumpTo?.let { JumpTarget(it, scroll, { top }, onJumped) }
+    CompositionLocalProvider(LocalJump provides target) {
+        Column(
+            modifier
+                .fillMaxSize()
+                .onGloballyPositioned { top = it.positionInRoot().y }
+                .verticalScroll(scroll),
+            content = content
+        )
+    }
+}
+
+/** Lets any screen offer "Undo" after a reset; the app shows it as a snackbar. */
+object Undo {
+    data class Offer(val message: String, val before: app.openisland.settings.IslandSettings)
+    val offers = kotlinx.coroutines.flow.MutableSharedFlow<Offer>(extraBufferCapacity = 4)
+    fun offer(message: String, before: app.openisland.settings.IslandSettings) { offers.tryEmit(Offer(message, before)) }
 }
 
 @Composable
@@ -108,8 +215,11 @@ fun RowBase(
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null, icon: ImageVector? = null, enabled: Boolean = true) {
-    RowBase(title, subtitle, icon, onClick = { onChange(!checked) }, enabled = enabled) {
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    // The whole row is one switch for TalkBack and touch; the Switch itself only shows the state.
+    Box(Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)) {
+        RowBase(title, subtitle, icon, enabled = enabled) {
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
     }
 }
 
@@ -187,17 +297,25 @@ fun ColorRow(title: String, selected: Int, onSelect: (Int) -> Unit, swatches: Li
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { showHex = true }) { Text("#%06X".format(selected and 0xFFFFFF)) }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             swatches.forEach { c ->
                 val isSel = (c or 0xFF000000.toInt()) == (selected or 0xFF000000.toInt())
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
-                        .background(Color(c))
-                        .border(if (isSel) 3.dp else 1.dp, if (isSel) Accent else Color(0x33FFFFFF), CircleShape)
-                        .clickable { onSelect(c) }
-                )
+                        .selectable(selected = isSel, role = Role.RadioButton) { onSelect(c) }
+                        .semantics { contentDescription = "Colour #%06X".format(c and 0xFFFFFF) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(c))
+                            .border(if (isSel) 3.dp else 1.dp, if (isSel) Accent else Color(0x33808080), CircleShape)
+                    )
+                }
             }
         }
     }
@@ -253,10 +371,14 @@ fun <T> PickerRow(
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(options) { o ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSelect(o); open = false }.padding(vertical = 4.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .selectable(selected = o == selected, role = Role.RadioButton) { onSelect(o); open = false }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = o == selected, onClick = { onSelect(o); open = false })
+                            RadioButton(selected = o == selected, onClick = null)
                             Column {
                                 Text(label(o))
                                 subtitle?.invoke(o)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TextDim) }
@@ -273,4 +395,65 @@ fun <T> PickerRow(
 @Composable
 fun Divider() {
     Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+}
+
+/**
+ * A list you can reorder by dragging each row's handle. TalkBack users get "Move up" / "Move down"
+ * actions on each row instead.
+ */
+@Composable
+fun <T> ReorderableList(
+    items: List<T>,
+    label: (T) -> String,
+    onMove: (from: Int, to: Int) -> Unit,
+    row: @Composable (item: T, handle: Modifier, dragging: Boolean) -> Unit,
+) {
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val heights = remember { mutableStateMapOf<Int, Int>() }
+    val currentItems by rememberUpdatedState(items)
+    val move by rememberUpdatedState(onMove)
+    Column {
+        items.forEachIndexed { i, item ->
+            val dragging = dragIndex == i
+            if (i > 0) Divider()
+            Box(
+                Modifier
+                    .zIndex(if (dragging) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (dragging) dragOffset else 0f
+                        shadowElevation = if (dragging) 12f else 0f
+                    }
+                    .background(if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    .onSizeChanged { heights[i] = it.height }
+                    .semantics(mergeDescendants = false) {
+                        customActions = buildList {
+                            if (i > 0) add(CustomAccessibilityAction("Move ${label(item)} up") { move(i, i - 1); true })
+                            if (i < items.size - 1) add(CustomAccessibilityAction("Move ${label(item)} down") { move(i, i + 1); true })
+                        }
+                    }
+            ) {
+                val handle = Modifier.pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { dragIndex = i; dragOffset = 0f },
+                        onDragEnd = { dragIndex = null; dragOffset = 0f },
+                        onDragCancel = { dragIndex = null; dragOffset = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragOffset += amount.y
+                            val cur = dragIndex ?: return@detectDragGestures
+                            val down = heights[cur + 1] ?: heights[cur] ?: return@detectDragGestures
+                            val up = heights[cur - 1] ?: heights[cur] ?: return@detectDragGestures
+                            if (dragOffset > down / 2f && cur < currentItems.size - 1) {
+                                move(cur, cur + 1); dragIndex = cur + 1; dragOffset -= down
+                            } else if (dragOffset < -up / 2f && cur > 0) {
+                                move(cur, cur - 1); dragIndex = cur - 1; dragOffset += up
+                            }
+                        },
+                    )
+                }
+                row(item, handle, dragging)
+            }
+        }
+    }
 }

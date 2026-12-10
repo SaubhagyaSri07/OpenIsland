@@ -57,8 +57,12 @@ abstract class SettingsScreensScreenshotTest(
         compose.setContent {
             AppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        SCREENS.getValue(screen)()
+                    if (screen in SELF_SCROLLING) {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) { SCREENS.getValue(screen)() }
+                    } else {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            SCREENS.getValue(screen)()
+                        }
                     }
                 }
             }
@@ -71,6 +75,9 @@ abstract class SettingsScreensScreenshotTest(
     companion object {
         val SCREENS: Map<String, @Composable () -> Unit> = mapOf(
             "home" to { HomeScreen(0) {} },
+            "activities" to { app.openisland.ui.screens.ActivitiesScreen {} },
+            "more" to { app.openisland.ui.screens.MoreScreen(0) {} },
+            "search" to { app.openisland.ui.screens.SearchScreen {} },
             "permissions" to { PermissionsScreen(0) },
             "appearance" to { AppearanceScreen() },
             "notifications" to { NotificationsScreen {} },
@@ -82,6 +89,7 @@ abstract class SettingsScreensScreenshotTest(
             "diagnostics" to { DiagnosticsScreen(0) },
             "about" to { AboutScreen() },
         )
+        val SELF_SCROLLING = setOf("appearance")
     }
 }
 

@@ -461,7 +461,7 @@ run_settings() {
   mkdir -p "$DIR"
   echo "" >> "$SUMMARY"; echo "### Settings screens" >> "$SUMMARY"
   local name n
-  for name in home permissions appearance notifications integrations gestures behaviour tools calibration diagnostics about widget; do
+  for name in home look activities more search permissions notifications integrations gestures behaviour tools calibration diagnostics about shortcuts widget; do
     # NEW_TASK|CLEAR_TASK: a fresh settings screen without force-stopping the app (that would
     # switch the accessibility service off).
     if [ "$name" = home ]; then

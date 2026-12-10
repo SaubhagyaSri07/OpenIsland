@@ -50,6 +50,7 @@ object SettingsRepository {
         put("version", 2)
         put("enabled", s.enabled)
         put("onboardingDone", s.onboardingDone)
+        put("a11yTipDismissed", s.a11yTipDismissed)
         put("theme", s.theme.name)
         put("style", s.style.name)
         put("backgroundColor", s.backgroundColor)
@@ -166,6 +167,7 @@ object SettingsRepository {
         return IslandSettings(
             enabled = o.optBoolean("enabled", d.enabled),
             onboardingDone = o.optBoolean("onboardingDone", d.onboardingDone),
+            a11yTipDismissed = o.optBoolean("a11yTipDismissed", d.a11yTipDismissed),
             theme = o.enumOr("theme", d.theme),
             style = o.enumOr("style", d.style),
             backgroundColor = o.optInt("backgroundColor", d.backgroundColor),

@@ -3,6 +3,24 @@ package app.openisland.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import app.openisland.ui.components.RowBase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -149,11 +167,42 @@ fun IslandPreview(s: IslandSettings, state: PreviewState, height: Int = 230) {
     }
 }
 
+/**
+ * The preview with simple controls: tap it (or the arrows) to step through what the island can show.
+ */
+@Composable
+fun PreviewCard(s: IslandSettings, state: PreviewState, onChange: (PreviewState) -> Unit, height: Int = 200) {
+    val states = PreviewState.entries
+    fun step(d: Int) = onChange(states[(states.indexOf(state) + d + states.size) % states.size])
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(28.dp))
+            .clickable(onClickLabel = "Show the next state") { step(1) }
+            .semantics { contentDescription = "Island preview: ${state.label}" }
+    ) {
+        IslandPreview(s, state, height)
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.35f)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { step(-1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous state", tint = Color.White) }
+            Text(state.label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.widthIn(min = 92.dp), textAlign = TextAlign.Center)
+            IconButton(onClick = { step(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next state", tint = Color.White) }
+        }
+    }
+}
+
+/** Kept for screens that still want chips; wraps instead of cutting off. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreviewPicker(state: PreviewState, onChange: (PreviewState) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         PreviewState.entries.forEach { p ->
             FilterChip(selected = p == state, onClick = { onChange(p) }, label = { Text(p.label) }, shape = RoundedCornerShape(50))
@@ -174,87 +223,127 @@ fun HomeScreen(refresh: Int, navigate: (Screen) -> Unit) {
     val overlayOk = remember(refresh) { Permissions.canDrawOverlays(ctx) }
     val listenerOk = remember(refresh, listener) { Permissions.notificationListenerEnabled(ctx) }
     val a11yOk = remember(refresh, a11y) { Permissions.accessibilityEnabled(ctx) }
+    val batteryOk = remember(refresh) { isIgnoringBatteryOptimizations(ctx) }
+    val aboveStatusBar = attached && IslandController.hostIsAccessibility
 
     Column {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("OpenIsland", style = MaterialTheme.typography.headlineLarge)
-                Text("Free, offline, no subscriptions", style = MaterialTheme.typography.bodyMedium, color = TextDim)
-            }
-            Switch(checked = s.enabled, onCheckedChange = { on ->
-                SettingsRepository.update { it.copy(enabled = on) }
-                IslandServices.sync(ctx)
-            })
-        }
-
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { IslandPreview(s, preview) }
-        PreviewPicker(preview) { preview = it }
-
-        // Status
-        val (statusColor, statusText) = when {
-            !s.enabled -> TextDim to "Island is turned off"
-            attached && a11y -> Success to "Running above the status bar"
-            attached -> Success to "Running as an overlay"
-            !overlayOk && !a11yOk -> Danger to "Needs permission to draw over other apps"
-            else -> Warning to "Starting…"
+        // ---------------- status ----------------
+        data class Status(val color: Color, val title: String, val detail: String)
+        val status = when {
+            !s.enabled -> Status(TextDim, "Island is off", "Turn it on to show the island.")
+            aboveStatusBar -> Status(Success, "Working", "Shown above the status bar. Tap, swipe and long-press all work.")
+            attached && s.a11yTipDismissed -> Status(Success, "Showing (display only)", "Without accessibility, Android keeps the status bar on top, so taps on the island don't reach it.")
+            attached -> Status(Warning, "Showing, but taps won't work", "Android puts the status bar above the island unless the accessibility service is on.")
+            !overlayOk && !a11yOk -> Status(Danger, "Not showing", "OpenIsland needs permission to draw over other apps.")
+            else -> Status(Warning, "Starting…", "This takes a moment after a permission change.")
         }
         Section {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(statusColor))
-                Spacer(Modifier.width(12.dp))
-                Text(statusText, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            }
-            if (s.enabled && (!overlayOk && !a11yOk || !listenerOk)) {
-                Divider()
+            Box(
+                Modifier.toggleable(value = s.enabled, role = Role.Switch, onValueChange = { on ->
+                    SettingsRepository.update { it.copy(enabled = on) }
+                    IslandServices.sync(ctx)
+                })
+            ) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Warning, null, tint = Warning)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        if (!overlayOk && !a11yOk) "Grant “Display over other apps” to show the island."
-                        else "Grant notification access for music, notifications, navigation and timers.",
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)
-                    )
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(status.color))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(status.title, style = MaterialTheme.typography.titleMedium)
+                        Text(status.detail, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                    }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { navigate(Screen.Permissions) }) { Text("Fix") }
+                    Switch(checked = s.enabled, onCheckedChange = null)
                 }
             }
-            Divider()
+            if (s.enabled && !listenerOk && listener.not()) {
+                Divider()
+                RowBase("Music, notifications and timers are off", "They need notification access.", Icons.Rounded.Warning, iconTint = Warning) {
+                    Button(onClick = { ctx.openSafely(Permissions.notificationListenerIntent(ctx)) }) { Text("Allow") }
+                }
+            }
+        }
+
+        // ---------------- setup checklist ----------------
+        val showStep = !(overlayOk || a11yOk)
+        val listenStep = !listenerOk
+        val tapStep = !a11yOk && !s.a11yTipDismissed
+        if (s.enabled && (showStep || listenStep || tapStep)) {
+            Section("Finish setting up") {
+                SetupStep(1, "Show the island", "Allow “Display over other apps”.", done = !showStep) {
+                    ctx.openSafely(Permissions.overlayIntent(ctx))
+                }
+                Divider()
+                SetupStep(2, "See music, notifications and timers", "Allow notification access.", done = !listenStep) {
+                    ctx.openSafely(Permissions.notificationListenerIntent(ctx))
+                }
+                Divider()
+                SetupStep(3, "Tap and swipe the island", "Turn on OpenIsland in Accessibility. Recommended.", done = a11yOk, optional = true,
+                    secondary = "Not now" to { SettingsRepository.update { it.copy(a11yTipDismissed = true) } }) {
+                    ctx.openSafely(Permissions.accessibilityIntent())
+                }
+                if (!batteryOk) {
+                    Divider()
+                    SetupStep(4, "Keep it running", "Allow unrestricted battery use. Optional.", done = false, optional = true) {
+                        ctx.openSafely(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${ctx.packageName}")))
+                    }
+                }
+                Divider()
+                NavRow("Can't switch something on?", "Android 13+ needs “Allow restricted settings” for apps installed from an APK.", Icons.AutoMirrored.Rounded.HelpOutline) {
+                    ctx.openSafely(Permissions.appDetailsIntent(ctx))
+                }
+            }
+        }
+
+        // ---------------- preview ----------------
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { PreviewCard(s, preview, { preview = it }) }
+
+        Section("Try it") {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { IslandController.sendTestNotification() }, enabled = attached, modifier = Modifier.weight(1f)) {
                     Text("Test notification")
                 }
                 FilledTonalButton(onClick = { Tools.startTimer(60_000) }, enabled = attached, modifier = Modifier.weight(1f)) {
-                    Text("1-min timer")
+                    Text("1-minute timer")
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+    }
+}
 
-        Section("Customise") {
-            NavRow("Appearance", "Theme, style, colours, size, position, animation", Icons.Rounded.Palette) { navigate(Screen.Appearance) }
-            Divider()
-            NavRow("Position calibration", "Fine-tune horizontal & vertical alignment", Icons.Rounded.CenterFocusStrong) { navigate(Screen.Calibration) }
-            Divider()
-            NavRow("Notifications", "Pop-ups, cards, apps, duration, filters", Icons.Rounded.NotificationsActive) { navigate(Screen.Notifications) }
-            Divider()
-            NavRow("Live activities", "Media, navigation, timers, charging… order & toggles", Icons.Rounded.Bolt) { navigate(Screen.Integrations) }
-            Divider()
-            NavRow("Shortcuts", "Apps and controls on the shortcuts page", Icons.Rounded.Apps) { navigate(Screen.Shortcuts) }
-            Divider()
-            NavRow("Gestures", "Tap, double-tap, long-press, swipes, haptics, widget", Icons.Rounded.TouchApp) { navigate(Screen.Gestures) }
-            Divider()
-            NavRow("Behaviour", "Idle look, lock screen, burn-in protection, hiding", Icons.Rounded.Tune) { navigate(Screen.Behaviour) }
-            Divider()
-            NavRow("Timer & stopwatch", "Built-in tools shown in the island", Icons.Rounded.Timer) { navigate(Screen.Tools) }
+@Composable
+private fun SetupStep(
+    number: Int,
+    title: String,
+    detail: String,
+    done: Boolean,
+    optional: Boolean = false,
+    secondary: Pair<String, () -> Unit>? = null,
+    onDo: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape).background(if (done) Success else MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Icon(Icons.Rounded.Check, "Done", tint = Color.White, modifier = Modifier.size(18.dp))
+            else Text("$number", style = MaterialTheme.typography.labelLarge)
         }
-        Section("App") {
-            NavRow("Permissions", if (overlayOk && listenerOk) "All essentials granted" else "Some permissions missing", Icons.Rounded.Security,
-                iconTint = if (overlayOk && listenerOk) Success else Warning) { navigate(Screen.Permissions) }
-            Divider()
-            NavRow("Diagnostics & support", "Service status, crash reports, diagnostic report", Icons.Rounded.MonitorHeart) { navigate(Screen.Diagnostics) }
-            Divider()
-            NavRow("Backup & about", null, Icons.Rounded.Backup) { navigate(Screen.About) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (done) TextDim else MaterialTheme.colorScheme.onSurface)
+            if (!done) Text(detail, style = MaterialTheme.typography.bodySmall, color = TextDim)
         }
-        Spacer(Modifier.height(24.dp))
+        if (!done) {
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                if (optional) OutlinedButton(onClick = onDo) { Text("Allow") } else Button(onClick = onDo) { Text("Allow") }
+                secondary?.let { (label, action) -> TextButton(onClick = action) { Text(label) } }
+            }
+        }
     }
 }
 

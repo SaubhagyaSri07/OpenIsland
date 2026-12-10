@@ -16,7 +16,6 @@ import app.openisland.integrations.Flashlight
 import app.openisland.integrations.SoundControls
 import app.openisland.integrations.SystemMonitor
 import app.openisland.integrations.Tools
-import app.openisland.integrations.VisualizerManager
 import app.openisland.island.IslandWindowHost
 import app.openisland.service.IslandAccessibilityService
 import app.openisland.service.IslandNotificationListener
@@ -54,7 +53,6 @@ object IslandController {
 
     private var host: IslandWindowHost? = null
     private var monitor: SystemMonitor? = null
-    private var visualizerJob: Job? = null
 
     val isAttached get() = host != null
     val hostIsAccessibility get() = host?.isAccessibilityOverlay == true
@@ -86,7 +84,6 @@ object IslandController {
             host = newHost
             monitor = SystemMonitor(app).also { it.start() }
             WidgetHostManager.start(app)
-            observeVisualizer()
             EventLog.log("overlay attached (${if (isA11y) "accessibility" else "app overlay"})")
             true
         } catch (t: Throwable) {
@@ -98,8 +95,6 @@ object IslandController {
 
     fun detach() {
         if (host != null) EventLog.log("overlay detached")
-        visualizerJob?.cancel()
-        VisualizerManager.stop()
         monitor?.stop()
         monitor = null
         WidgetHostManager.stop()
@@ -112,18 +107,6 @@ object IslandController {
     }
 
     fun setFocusable(value: Boolean) = host?.setFocusable(value)
-
-    private fun observeVisualizer() {
-        visualizerJob?.cancel()
-        visualizerJob = IslandStore.scope.launch {
-            combine(IslandStore.activities, SettingsRepository.settings, IslandStore.overlayAttached) { acts, s, attached ->
-                val media = acts.values.filterIsInstance<MediaActivity>().firstOrNull()
-                attached && s.visualizer == VisualizerMode.REAL && s.isOn(Integration.MEDIA) && media?.isPlaying == true
-            }.distinctUntilChanged().collect { on ->
-                if (on) VisualizerManager.start(app) else VisualizerManager.stop()
-            }
-        }
-    }
 
     // ---------------- focus ----------------
 

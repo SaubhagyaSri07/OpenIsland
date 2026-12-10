@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.openisland.core.IslandStore
-import app.openisland.integrations.VisualizerManager
 import app.openisland.settings.IslandSettings
 import app.openisland.settings.IslandTheme
 import app.openisland.settings.VisualizerMode
@@ -211,7 +210,7 @@ fun IslandText(
     )
 }
 
-/** Visualiser bars: real FFT levels when available, otherwise a smooth pseudo-random dance. */
+/** Visualiser bars: a smooth animated dance while music plays (no audio is read). */
 @Composable
 fun VisualizerBars(
     playing: Boolean,
@@ -224,8 +223,6 @@ fun VisualizerBars(
 ) {
     if (mode == VisualizerMode.OFF) return
     val reduce = LocalReduceEffects.current
-    val real = mode == VisualizerMode.REAL && !VisualizerManager.failed
-    val levels by IslandStore.visualizer.collectAsState()
     val transition = rememberInfiniteTransition(label = "viz")
     val phase by transition.animateFloat(
         0f, (2 * Math.PI).toFloat(),
@@ -241,7 +238,6 @@ fun VisualizerBars(
             val f = when {
                 !playing -> 0.18f
                 reduce -> 0.3f + 0.1f * (i % 2)
-                real && levels.any { it > 0.02f } -> levels.getOrElse(i % levels.size) { 0f }.coerceIn(0.12f, 1f)
                 else -> {
                     val v = 0.55f + 0.45f * sin(phase * (1.0f + i * 0.37f) + i * 1.3f) * sin(phase * 0.5f + i)
                     v.coerceIn(0.15f, 1f)

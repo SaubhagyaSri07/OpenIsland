@@ -1,5 +1,29 @@
 package app.openisland.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdsClick
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.SwipeDown
+import androidx.compose.material.icons.rounded.SwipeLeft
+import androidx.compose.material.icons.rounded.SwipeRight
+import androidx.compose.material.icons.rounded.SwipeUp
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.openisland.ui.components.ReorderableList
+import app.openisland.ui.components.ScrollScreen
+import app.openisland.ui.components.Undo
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -59,7 +83,6 @@ import app.openisland.core.IslandStore
 import app.openisland.core.WidgetHostManager
 import app.openisland.integrations.Flashlight
 import app.openisland.integrations.Tools
-import app.openisland.integrations.VisualizerManager
 import app.openisland.service.IslandAccessibilityService
 import app.openisland.service.IslandServices
 import app.openisland.settings.AppFilterMode
@@ -117,14 +140,9 @@ fun PermissionsScreen(refresh: Int) {
     val post = remember(refresh) { Permissions.hasPostNotifications(ctx) }
     val write = remember(refresh) { Permissions.canWriteSettings(ctx) }
     val dnd = remember(refresh) { Permissions.hasDndAccess(ctx) }
-    val mic = remember(refresh) { Permissions.hasRecordAudio(ctx) }
     val battery = remember(refresh) { isIgnoringBatteryOptimizations(ctx) }
 
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { IslandServices.sync(ctx) }
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        VisualizerManager.resetFailure()
-        if (it) set { s -> s.copy(visualizer = VisualizerMode.REAL) }
-    }
 
     Column {
         Section("Essential") {
@@ -173,10 +191,6 @@ fun PermissionsScreen(refresh: Int) {
             PermRow(Icons.Rounded.DoNotDisturbOn, "Do Not Disturb access", "Switching to Silent from the island.", dnd, optional = true) {
                 ctx.openSafely(Permissions.dndIntent())
             }
-            Divider()
-            PermRow(Icons.Rounded.Mic, "Microphone", "Real audio visualiser (reads the output mix level only; nothing is recorded).", mic, optional = true) {
-                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
         }
         Section(
             "Can't turn on notification access or accessibility?",
@@ -201,94 +215,154 @@ private fun PermRow(icon: ImageVector, title: String, subtitle: String, granted:
 // Appearance
 // ======================================================================
 
+/** Island sizes people can pick without knowing what a dp is. Medium is the default. */
+private enum class SizePreset(val label: String, val w: Float, val h: Float, val aw: Float, val ew: Float, val corner: Float, val ecorner: Float) {
+    SMALL("Small", 100f, 30f, 170f, 330f, 40f, 30f),
+    MEDIUM("Medium", 120f, 34f, 200f, 360f, 40f, 34f),
+    LARGE("Large", 140f, 40f, 230f, 400f, 40f, 38f);
+
+    fun matches(s: IslandSettings) = s.collapsedWidthDp == w && s.collapsedHeightDp == h && s.compactActivityWidthDp == aw &&
+        s.expandedWidthDp == ew && s.cornerRadiusDp == corner && s.expandedCornerRadiusDp == ecorner
+
+    fun apply(s: IslandSettings) = s.copy(
+        collapsedWidthDp = w, collapsedHeightDp = h, compactActivityWidthDp = aw,
+        expandedWidthDp = ew, cornerRadiusDp = corner, expandedCornerRadiusDp = ecorner,
+    )
+}
+
+/** The Look tab: the preview stays at the top while the settings scroll underneath. */
 @Composable
-fun AppearanceScreen() {
+fun AppearanceScreen(jumpTo: String? = null, onJumped: () -> Unit = {}, navigate: (Screen) -> Unit = {}) {
     val s = settings()
     var preview by rememberSaveable { mutableStateOf(PreviewState.MUSIC) }
-    Column {
-        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { IslandPreview(s, preview, 260) }
-        PreviewPicker(preview) { preview = it }
-
-        Section("Theme") {
-            ChoiceChips(IslandTheme.entries, s.theme, { it.label }, { t -> set { it.copy(theme = t) } })
-            if (s.theme == IslandTheme.DYNAMIC && Build.VERSION.SDK_INT < 31) {
-                Text("Material You needs Android 12+; using dark colours instead.", color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
-            }
-            Divider()
-            ColorRow("Accent colour", s.accentColor, { c -> set { it.copy(accentColor = c) } })
-            if (s.theme == IslandTheme.CUSTOM) {
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+        ) { PreviewCard(s, preview, { preview = it }, height = 170) }
+        ScrollScreen(jumpTo, onJumped, Modifier.weight(1f)) {
+            Section("Theme") {
+                ChoiceChips(IslandTheme.entries, s.theme, { it.label }, { t -> set { it.copy(theme = t) } })
+                if (s.theme == IslandTheme.DYNAMIC && Build.VERSION.SDK_INT < 31) {
+                    Text("Material You needs Android 12+; using dark colours instead.", color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 Divider()
-                ColorRow("Background", s.backgroundColor, { c -> set { it.copy(backgroundColor = c) } })
+                ColorRow("Accent colour", s.accentColor, { c -> set { it.copy(accentColor = c) } })
+                if (s.theme == IslandTheme.CUSTOM) {
+                    Divider()
+                    ColorRow("Background", s.backgroundColor, { c -> set { it.copy(backgroundColor = c) } })
+                    Divider()
+                    ColorRow("Text", s.textColor, { c -> set { it.copy(textColor = c) } })
+                }
                 Divider()
-                ColorRow("Text", s.textColor, { c -> set { it.copy(textColor = c) } })
+                SwitchRow("Match album artwork", s.useArtworkColors, { v -> set { it.copy(useArtworkColors = v) } }, "Tint the music card with the cover's colours")
+                Divider()
+                SliderRow("See-through", (1f - s.opacity) * 100, 0f..80f, { v -> set { it.copy(opacity = 1f - v / 100f) } }, { if (it < 1) "Solid" else "${it.toInt()}%" })
             }
-            Divider()
-            SwitchRow("Match album artwork", s.useArtworkColors, { v -> set { it.copy(useArtworkColors = v) } }, "Tint music controls with colours from the cover")
-            Divider()
-            SliderRow("Opacity", s.opacity * 100, 20f..100f, { v -> set { it.copy(opacity = v / 100f) } }, { "${it.toInt()}%" })
-        }
 
-        Section("Style") {
-            ChoiceChips(IslandStyle.entries, s.style, { it.label }, { st -> set { it.copy(style = st) } })
-            Divider()
-            SwitchRow("Border", s.borderEnabled, { v -> set { it.copy(borderEnabled = v) } })
-            if (s.borderEnabled) {
-                SliderRow("Border width", s.borderWidthDp, 0.5f..4f, { v -> set { it.copy(borderWidthDp = v) } }, { "%.1f dp".format(it) })
-                ColorRow("Border colour", s.borderColor, { c -> set { it.copy(borderColor = c) } })
+            Section("Style") {
+                ChoiceChips(IslandStyle.entries, s.style, { it.label }, { st -> set { it.copy(style = st) } })
+                Divider()
+                SwitchRow("Border", s.borderEnabled, { v -> set { it.copy(borderEnabled = v) } })
+                if (s.borderEnabled) {
+                    SliderRow("Border width", s.borderWidthDp, 0.5f..4f, { v -> set { it.copy(borderWidthDp = v) } }, { "%.1f".format(it) })
+                    ColorRow("Border colour", s.borderColor, { c -> set { it.copy(borderColor = c) } })
+                }
             }
-        }
 
-        Section("Size") {
-            SliderRow("Idle width", s.collapsedWidthDp, 60f..240f, { v -> set { it.copy(collapsedWidthDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Height", s.collapsedHeightDp, 22f..56f, { v -> set { it.copy(collapsedHeightDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Activity width", s.compactActivityWidthDp, 140f..340f, { v -> set { it.copy(compactActivityWidthDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Expanded width", s.expandedWidthDp, 280f..480f, { v -> set { it.copy(expandedWidthDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Corner radius", s.cornerRadiusDp, 0f..40f, { v -> set { it.copy(cornerRadiusDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Expanded corner radius", s.expandedCornerRadiusDp, 8f..48f, { v -> set { it.copy(expandedCornerRadiusDp = v) } }, { "${it.toInt()} dp" })
-            val d = remember { IslandSettings() }
-            val isDefault = s.collapsedWidthDp == d.collapsedWidthDp && s.collapsedHeightDp == d.collapsedHeightDp &&
-                s.compactActivityWidthDp == d.compactActivityWidthDp && s.expandedWidthDp == d.expandedWidthDp &&
-                s.cornerRadiusDp == d.cornerRadiusDp && s.expandedCornerRadiusDp == d.expandedCornerRadiusDp
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    set {
-                        it.copy(
-                            collapsedWidthDp = d.collapsedWidthDp, collapsedHeightDp = d.collapsedHeightDp,
-                            compactActivityWidthDp = d.compactActivityWidthDp, expandedWidthDp = d.expandedWidthDp,
-                            cornerRadiusDp = d.cornerRadiusDp, expandedCornerRadiusDp = d.expandedCornerRadiusDp,
-                        )
+            SizeSection(s)
+
+            Section("Position", footer = "Auto-align centres the island on your front camera. Moves are added on top.") {
+                SwitchRow("Line up with the camera", s.autoAlignCutout, { v -> set { it.copy(autoAlignCutout = v) } })
+                if (!s.autoAlignCutout) {
+                    ChoiceChips(IslandAlignment.entries, s.alignment, { it.label }, { a -> set { it.copy(alignment = a) } }, title = "Alignment")
+                }
+                SliderRow("Move left / right", s.offsetXDp, -150f..150f, { v -> set { it.copy(offsetXDp = v) } }, { "${it.toInt()}" })
+                SliderRow("Move down", s.offsetYDp, -20f..120f, { v -> set { it.copy(offsetYDp = v) } }, { "${it.toInt()}" })
+                Divider()
+                NavRow("Fine-tune with arrows", "Nudge it pixel by pixel over your camera", Icons.Rounded.CenterFocusStrong) { navigate(Screen.Calibration) }
+                if (s.offsetXDp != 0f || s.offsetYDp != 0f) {
+                    Divider()
+                    RowBase("Reset position") {
+                        TextButton(onClick = {
+                            val before = s
+                            set { it.copy(offsetXDp = 0f, offsetYDp = 0f) }
+                            Undo.offer("Position reset", before)
+                        }) { Text("Reset") }
                     }
-                },
-                enabled = !isDefault,
-                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-            ) { Text(if (isDefault) "Size is at default" else "Reset size to default") }
-        }
-
-        Section("Position", footer = "Auto-align centres the island on your front camera. Offsets are added on top.") {
-            SwitchRow("Auto-align to camera cut-out", s.autoAlignCutout, { v -> set { it.copy(autoAlignCutout = v) } })
-            if (!s.autoAlignCutout) {
-                ChoiceChips(IslandAlignment.entries, s.alignment, { it.label }, { a -> set { it.copy(alignment = a) } }, title = "Alignment")
+                }
             }
-            SliderRow("Horizontal offset", s.offsetXDp, -150f..150f, { v -> set { it.copy(offsetXDp = v) } }, { "${it.toInt()} dp" })
-            SliderRow("Vertical offset", s.offsetYDp, -20f..120f, { v -> set { it.copy(offsetYDp = v) } }, { "${it.toInt()} dp" })
-            androidx.compose.material3.TextButton(
-                onClick = { set { it.copy(offsetXDp = 0f, offsetYDp = 0f) } },
-                enabled = s.offsetXDp != 0f || s.offsetYDp != 0f,
-                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-            ) { Text("Reset position") }
-        }
 
-        Section("Settings app") {
-            PickerRow("Theme", AppThemeMode.entries, s.appTheme, { it.label }, { m -> set { it.copy(appTheme = m) } })
+            Section("When nothing is happening") {
+                ChoiceChips(IdleMode.entries, s.idleMode, { it.label }, { m -> set { it.copy(idleMode = m) } })
+            }
+
+            BurnInSection()
+
+            Section("Motion") {
+                SliderRow("Animation speed", s.animationSpeed, 0.25f..3f, { v -> set { it.copy(animationSpeed = v) } }, {
+                    when {
+                        it < 0.75f -> "Slow"
+                        it <= 1.25f -> "Normal"
+                        it <= 2f -> "Fast"
+                        else -> "Very fast"
+                    }
+                })
+                SwitchRow("Bouncy", s.bouncyAnimations, { v -> set { it.copy(bouncyAnimations = v) } }, "A little overshoot when it opens and closes")
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SizeSection(s: IslandSettings) {
+    val preset = SizePreset.entries.firstOrNull { it.matches(s) }
+    var custom by rememberSaveable { mutableStateOf(false) }
+    val showCustom = custom || preset == null
+    Section("Size") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val options = SizePreset.entries.map { it.label } + "Custom"
+                options.forEachIndexed { i, label ->
+                    val selected = if (i < SizePreset.entries.size) !showCustom && preset == SizePreset.entries[i] else showCustom
+                    androidx.compose.material3.SegmentedButton(
+                        selected = selected,
+                        onClick = {
+                            if (i < SizePreset.entries.size) {
+                                val before = s
+                                custom = false
+                                set { SizePreset.entries[i].apply(it) }
+                                if (preset != SizePreset.entries[i]) Undo.offer("Size set to $label", before)
+                            } else custom = true
+                        },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
+        }
+        if (showCustom) {
             Divider()
-            SwitchRow("Pure black", s.pureBlack, { v -> set { it.copy(pureBlack = v) } }, "Use true black surfaces in dark mode")
+            SliderRow("Width when idle", s.collapsedWidthDp, 60f..240f, { v -> set { it.copy(collapsedWidthDp = v) } }, { "${it.toInt()} dp" })
+            SliderRow("Height", s.collapsedHeightDp, 22f..56f, { v -> set { it.copy(collapsedHeightDp = v) } }, { "${it.toInt()} dp" })
+            SliderRow("Width with music, timers…", s.compactActivityWidthDp, 140f..340f, { v -> set { it.copy(compactActivityWidthDp = v) } }, { "${it.toInt()} dp" })
+            SliderRow("Width when open", s.expandedWidthDp, 280f..480f, { v -> set { it.copy(expandedWidthDp = v) } }, { "${it.toInt()} dp" })
+            SliderRow("Roundness", s.cornerRadiusDp, 0f..40f, { v -> set { it.copy(cornerRadiusDp = v) } }, { "${it.toInt()} dp" })
+            SliderRow("Roundness when open", s.expandedCornerRadiusDp, 8f..48f, { v -> set { it.copy(expandedCornerRadiusDp = v) } }, { "${it.toInt()} dp" })
+            if (preset != SizePreset.MEDIUM) {
+                RowBase("Back to the default size") {
+                    TextButton(onClick = {
+                        val before = s
+                        custom = false
+                        set { SizePreset.MEDIUM.apply(it) }
+                        Undo.offer("Size reset", before)
+                    }) { Text("Reset") }
+                }
+            }
         }
-
-        Section("Motion") {
-            SliderRow("Animation speed", s.animationSpeed, 0.25f..3f, { v -> set { it.copy(animationSpeed = v) } }, { "%.2f×".format(it) })
-            SwitchRow("Bouncy springs", s.bouncyAnimations, { v -> set { it.copy(bouncyAnimations = v) } })
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -306,15 +380,15 @@ fun NotificationsScreen(navigate: (Screen) -> Unit) {
         Section("Style") {
             ChoiceChips(NotificationMode.entries, s.notificationMode, { it.label }, { m -> set { it.copy(notificationMode = m) } })
             SliderRow("Pill stays for", s.notificationPillSec.toFloat(), 1f..15f, { v -> set { it.copy(notificationPillSec = v.toInt()) } }, { "${it.toInt()} s" }, steps = 13)
-            SliderRow("Expanded card stays for", s.notificationCardSec.toFloat(), 2f..30f, { v -> set { it.copy(notificationCardSec = v.toInt()) } }, { "${it.toInt()} s" })
+            SliderRow("Full card stays for", s.notificationCardSec.toFloat(), 2f..30f, { v -> set { it.copy(notificationCardSec = v.toInt()) } }, { "${it.toInt()} s" })
             Divider()
-            SwitchRow("Show message content", s.showNotificationContent, { v -> set { it.copy(showNotificationContent = v) } }, "Off: only the app name is shown")
+            SwitchRow("Show what the message says", s.showNotificationContent, { v -> set { it.copy(showNotificationContent = v) } }, "Off: only the app name is shown")
             Divider()
-            SwitchRow("Show action buttons", s.showNotificationActions, { v -> set { it.copy(showNotificationActions = v) } }, "Reply, mark as read, etc. Inline reply works where the app supports it.")
+            SwitchRow("Show buttons", s.showNotificationActions, { v -> set { it.copy(showNotificationActions = v) } }, "Reply, mark as read and so on, where the app offers them")
         }
         PopupSection(s)
         Section("Filters") {
-            SwitchRow("Ignore silent & low-importance", s.filterSilent, { v -> set { it.copy(filterSilent = v) } }, "Also respects Do Not Disturb")
+            SwitchRow("Skip quiet notifications", s.filterSilent, { v -> set { it.copy(filterSilent = v) } }, "Also respects Do Not Disturb")
             Divider()
             PickerRow("Apps", AppFilterMode.entries, s.notificationAppMode, { it.label }, { m -> set { it.copy(notificationAppMode = m) } })
             NavRow(
@@ -340,44 +414,39 @@ fun IntegrationsScreen(navigate: (Screen) -> Unit) {
     val s = settings()
     val ctx = LocalContext.current
     Column {
-        Section("Priority & toggles", footer = "When several things happen at once, the higher one fills the island and the next appears as a small bubble beside it.") {
-            s.integrationOrder.forEachIndexed { index, integration ->
-                if (index > 0) Divider()
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Section("Order and switches", footer = "Drag ≡ to change the order. When several things happen at once, the higher one fills the island and the next appears as a small bubble beside it.") {
+            ReorderableList(
+                items = s.integrationOrder,
+                label = { it.label },
+                onMove = { from, to -> moveTo(from, to) },
+            ) { integration, handle, _ ->
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(handle.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.DragHandle, "Drag to reorder ${integration.label}", tint = TextDim)
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(integration.label, style = MaterialTheme.typography.bodyLarge)
                         Text(integration.description, style = MaterialTheme.typography.bodySmall, color = TextDim)
                     }
-                    IconButton(onClick = { move(integration, -1) }, enabled = index > 0) { Icon(Icons.Rounded.ArrowUpward, "Move up") }
-                    IconButton(onClick = { move(integration, 1) }, enabled = index < s.integrationOrder.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Move down") }
-                    Switch(checked = s.isOn(integration), onCheckedChange = { v ->
-                        set { it.copy(integrationEnabled = it.integrationEnabled + (integration to v)) }
-                    })
+                    Switch(
+                        checked = s.isOn(integration),
+                        onCheckedChange = { v -> set { it.copy(integrationEnabled = it.integrationEnabled + (integration to v)) } },
+                        modifier = Modifier.semantics { contentDescription = "Show ${integration.label}" },
+                    )
                 }
             }
         }
-        Section("Media") {
-            PickerRow("Visualiser", VisualizerMode.entries, s.visualizer, { it.label }, { m ->
-                if (m == VisualizerMode.REAL && !Permissions.hasRecordAudio(ctx)) {
-                    IslandController.message("Grant microphone in Permissions to use the real visualiser")
-                    navigate(Screen.Permissions)
-                } else {
-                    VisualizerManager.resetFailure()
-                    set { it.copy(visualizer = m) }
-                }
-            })
-            if (s.visualizer == VisualizerMode.REAL && VisualizerManager.failed) {
-                Text("This device refused audio capture; showing animated bars instead.", color = Warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            }
+        Section("Music") {
+            SwitchRow("Visualiser", s.visualizer != VisualizerMode.OFF, { v -> set { it.copy(visualizer = if (v) VisualizerMode.ANIMATED else VisualizerMode.OFF) } },
+                "Animated bars while music plays (doesn't listen to audio)")
             Divider()
             PickerRow(
-                "Collapse delay", listOf(10, 30, 60, 300, -1), s.mediaCollapseDelaySec,
+                "Paused music stays for", listOf(10, 30, 60, 300, -1), s.mediaCollapseDelaySec,
                 { d -> when { d < 0 -> "Until the app stops"; d < 60 -> "$d seconds"; d == 60 -> "1 minute"; else -> "${d / 60} minutes" } },
                 { d -> set { it.copy(mediaCollapseDelaySec = d) } },
             )
-            Text("How long a paused media pill stays visible.", color = TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
             Divider()
-            NavRow("Ignored media apps", value = "${s.ignoredMediaApps.size}", icon = Icons.Rounded.Apps) { navigate(Screen.AppPicker(AppPickTarget.IGNORED_MEDIA)) }
+            NavRow("Apps to ignore", value = "${s.ignoredMediaApps.size}", icon = Icons.Rounded.Apps) { navigate(Screen.AppPicker(AppPickTarget.IGNORED_MEDIA)) }
         }
         Section("Charging & battery") {
             SwitchRow("Keep showing while charging", s.showWhileCharging, { v -> set { it.copy(showWhileCharging = v) } }, "Otherwise only the plug-in animation is shown", Icons.Rounded.BatteryChargingFull)
@@ -387,8 +456,8 @@ fun IntegrationsScreen(navigate: (Screen) -> Unit) {
         Section("Live updates", footer = "Ongoing notifications from these apps appear as live activities (e.g. Google app sports scores, deliveries, rides). On Android 16, apps that post official Live Updates are shown automatically.") {
             NavRow("Apps", value = "${s.liveUpdateApps.size}", icon = Icons.Rounded.Apps) { navigate(Screen.AppPicker(AppPickTarget.LIVE_UPDATE_APPS)) }
         }
-        Section("Events") {
-            SliderRow("Event pill duration", s.eventDurationSec, 1f..8f, { v -> set { it.copy(eventDurationSec = v) } }, { "%.1f s".format(it) })
+        Section("Quick alerts") {
+            SliderRow("Quick alerts stay for", s.eventDurationSec, 1f..8f, { v -> set { it.copy(eventDurationSec = v) } }, { "%.1f s".format(it) })
             Divider()
             SwitchRow("Volume indicator", s.volumeHud, { v -> set { it.copy(volumeHud = v) } }, "Shows volume changes in the island (the system slider still appears)")
         }
@@ -396,13 +465,10 @@ fun IntegrationsScreen(navigate: (Screen) -> Unit) {
     }
 }
 
-private fun move(i: Integration, delta: Int) = set {
+private fun moveTo(from: Int, to: Int) = set {
     val list = it.integrationOrder.toMutableList()
-    val idx = list.indexOf(i)
-    val to = (idx + delta).coerceIn(0, list.size - 1)
-    if (idx < 0 || idx == to) return@set it
-    list.removeAt(idx)
-    list.add(to, i)
+    if (from !in list.indices || to !in list.indices || from == to) return@set it
+    list.add(to, list.removeAt(from))
     it.copy(integrationOrder = list)
 }
 
@@ -422,6 +488,7 @@ fun GesturesScreen(navigate: (Screen) -> Unit) {
                 val b = s.gesture(g)
                 PickerRow(
                     title = g.label,
+                    icon = gestureIcon(g),
                     options = GestureAction.entries,
                     selected = b.action,
                     label = { a -> a.label + if (a.needsAccessibility && !a11y) " ★" else "" },
@@ -438,7 +505,11 @@ fun GesturesScreen(navigate: (Screen) -> Unit) {
             }
             Divider()
             RowBase("Reset gestures") {
-                TextButton(onClick = { set { it.copy(gestures = IslandSettings.defaultGestures()) } }) { Text("Reset") }
+                TextButton(onClick = {
+                    val before = s
+                    set { it.copy(gestures = IslandSettings.defaultGestures()) }
+                    Undo.offer("Gestures reset", before)
+                }) { Text("Reset") }
             }
         }
         Section("Haptic feedback") {
@@ -466,8 +537,18 @@ fun GesturesScreen(navigate: (Screen) -> Unit) {
     }
 }
 
+private fun gestureIcon(g: Gesture): ImageVector = when (g) {
+    Gesture.TAP -> Icons.Rounded.TouchApp
+    Gesture.DOUBLE_TAP -> Icons.Rounded.AdsClick
+    Gesture.LONG_PRESS -> Icons.Rounded.PanTool
+    Gesture.SWIPE_DOWN -> Icons.Rounded.SwipeDown
+    Gesture.SWIPE_UP -> Icons.Rounded.SwipeUp
+    Gesture.SWIPE_LEFT -> Icons.Rounded.SwipeLeft
+    Gesture.SWIPE_RIGHT -> Icons.Rounded.SwipeRight
+}
+
 // ======================================================================
-// Behaviour
+// When to show (was Behaviour)
 // ======================================================================
 
 @Composable
@@ -475,9 +556,6 @@ fun BehaviourScreen(navigate: (Screen) -> Unit) {
     val s = settings()
     val a11y by IslandStore.accessibilityConnected.collectAsState()
     Column {
-        Section("When nothing is happening") {
-            ChoiceChips(IdleMode.entries, s.idleMode, { it.label }, { m -> set { it.copy(idleMode = m) } })
-        }
         Section("Hiding") {
             SwitchRow("Hide in landscape", s.hideInLandscape, { v -> set { it.copy(hideInLandscape = v) } })
             Divider()
@@ -495,10 +573,10 @@ fun BehaviourScreen(navigate: (Screen) -> Unit) {
             SliderRow("“Hide for a while” lasts", s.hideDurationSec.toFloat(), 5f..300f, { v -> set { it.copy(hideDurationSec = v.toInt()) } }, { "${it.toInt()} s" })
         }
         LockScreenSection()
-        BurnInSection()
-        Section("Expanded cards") {
-            SwitchRow("Collapse when touching outside", s.collapseOnOutsideTouch, { v -> set { it.copy(collapseOnOutsideTouch = v) } })
-            SliderRow("Auto-collapse after", s.autoCollapseSec.toFloat(), 0f..30f, { v -> set { it.copy(autoCollapseSec = v.toInt()) } }, { if (it < 1) "Never" else "${it.toInt()} s" })
+        Section("Open cards") {
+            SliderRow("Close by itself after", s.autoCollapseSec.toFloat(), 0f..30f, { v -> set { it.copy(autoCollapseSec = v.toInt()) } }, { if (it < 1) "Never" else "${it.toInt()} s" })
+            Divider()
+            SwitchRow("Close when tapping outside", s.collapseOnOutsideTouch, { v -> set { it.copy(collapseOnOutsideTouch = v) } })
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -514,7 +592,6 @@ fun ToolsScreen() {
     val timer by Tools.timer.collectAsState()
     val sw by Tools.stopwatch.collectAsState()
     val ctx = LocalContext.current
-    var presetsText by remember(s.timerPresetsMin) { mutableStateOf(s.timerPresetsMin.joinToString(", ")) }
     Column {
         Section("Timer") {
             RowBase("Quick start", if (timer.active) "A timer is running — control it from the island" else null) {
@@ -529,20 +606,7 @@ fun ToolsScreen() {
                 RowBase("Cancel timer") { TextButton(onClick = { Tools.cancelTimer() }) { Text("Cancel", color = Danger) } }
             }
             Divider()
-            Column(Modifier.padding(16.dp)) {
-                OutlinedTextField(
-                    value = presetsText,
-                    onValueChange = { presetsText = it },
-                    label = { Text("Presets (minutes, comma-separated)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                FilledTonalButton(onClick = {
-                    val list = presetsText.split(',', ' ').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..600 }.distinct()
-                    if (list.isNotEmpty()) set { it.copy(timerPresetsMin = list) }
-                }) { Text("Save presets") }
-            }
+            TimerPresets(s.timerPresetsMin)
         }
         Section("Stopwatch") {
             RowBase("Stopwatch", if (sw.active) "Running in the island" else null) {
@@ -564,6 +628,59 @@ fun ToolsScreen() {
         Spacer(Modifier.height(24.dp))
     }
 }
+
+/** Timer presets as chips: tap × to remove, "Add" to add one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TimerPresets(presets: List<Int>) {
+    var adding by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text("Presets", style = MaterialTheme.typography.bodyLarge)
+        Text("The first three appear as quick-start buttons.", style = MaterialTheme.typography.bodySmall, color = TextDim)
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            presets.forEach { m ->
+                androidx.compose.material3.InputChip(
+                    selected = false,
+                    onClick = {},
+                    label = { Text(minutesLabel(m)) },
+                    trailingIcon = if (presets.size > 1) ({
+                        IconButton(onClick = {
+                            val before = SettingsRepository.current
+                            set { it.copy(timerPresetsMin = it.timerPresetsMin - m) }
+                            Undo.offer("Removed ${minutesLabel(m)}", before)
+                        }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Remove ${minutesLabel(m)}", Modifier.size(16.dp)) }
+                    }) else null,
+                )
+            }
+            androidx.compose.material3.AssistChip(onClick = { adding = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+        }
+    }
+    if (adding) {
+        var text by remember { mutableStateOf("") }
+        val minutes = text.trim().toIntOrNull()?.takeIf { it in 1..600 }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add a timer preset") },
+            text = {
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Minutes") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = minutes != null, onClick = {
+                    minutes?.let { m -> set { it.copy(timerPresetsMin = (it.timerPresetsMin + m).distinct().sorted()) } }
+                    adding = false
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun minutesLabel(m: Int) = if (m % 60 == 0) "${m / 60} h" else "$m min"
 
 // ======================================================================
 // Backup, diagnostics & about
@@ -621,8 +738,15 @@ fun AboutScreen() {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset all settings?") },
-            text = { Text("Appearance, gestures, filters and order go back to defaults. This can't be undone unless you exported a backup.") },
-            confirmButton = { TextButton(onClick = { SettingsRepository.reset(); confirmReset = false }) { Text("Reset", color = Danger) } },
+            text = { Text("Appearance, gestures, filters and order go back to defaults. You can undo this straight after.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val before = SettingsRepository.current
+                    SettingsRepository.reset()
+                    Undo.offer("All settings reset", before)
+                    confirmReset = false
+                }) { Text("Reset", color = Danger) }
+            },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
         )
     }
@@ -643,10 +767,13 @@ private fun PopupSection(s: IslandSettings) {
     ) {
         app.openisland.settings.SystemPopupMode.entries.forEach { mode ->
             Row(
-                Modifier.fillMaxWidth().clickable { set { it.copy(popupMode = mode) } }.padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = s.popupMode == mode, role = androidx.compose.ui.semantics.Role.RadioButton) { set { it.copy(popupMode = mode) } }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.RadioButton(selected = s.popupMode == mode, onClick = { set { it.copy(popupMode = mode) } })
+                androidx.compose.material3.RadioButton(selected = s.popupMode == mode, onClick = null)
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text(mode.label, style = MaterialTheme.typography.bodyLarge)
                     Text(mode.description, style = MaterialTheme.typography.bodySmall, color = TextDim)
