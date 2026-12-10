@@ -255,19 +255,26 @@ run_features() {
   local t b mid
   # Swipe across the title area (the progress bar row takes sideways drags for seeking).
   t=$(field "$s" island | cut -d, -f2); b=$(field "$s" island | cut -d, -f4); mid=$(( t + (b - t) * 28 / 100 ))
-  adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 250; sleep 1.2
-  s=$(state p_next)
-  if [ "$(field "$s" expanded)" != QuickPanel ]; then
-    info "quick paging swipe didn't move the page: $(field "$s" log)"
-    adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 700; sleep 1.2
-    s=$(state p_next_slow)
-  fi
+  local row worked=""
+  for row in 28 75 92; do
+    mid=$(( t + (b - t) * row / 100 ))
+    adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 250; sleep 1.2
+    s=$(state "p_next_$row")
+    if [ "$(field "$s" expanded)" = QuickPanel ]; then
+      worked="$worked $row%"
+      adb shell input swipe $((W / 4)) "$mid" $((W * 4 / 5)) "$mid" 250; sleep 1.2
+    else
+      info "paging swipe at $row% of the card height didn't move: $(field "$s" log)"
+    fi
+  done
+  info "paging worked at:${worked:- none}"
+  [ -n "$worked" ] && { adb shell input swipe $((W * 3 / 4)) "$(( t + (b - t) * ${worked%%%*} / 100 ))" $((W / 5)) "$(( t + (b - t) * ${worked%%%*} / 100 ))" 250; sleep 1.2; s=$(state p_next); }
   shot 11-paged-to-shortcuts
   expect "$s" expanded QuickPanel "swiping the open island moves to the shortcuts page"
   info "island log after paging swipe: $(field "$s" log)"
   if field "$s" player | grep -q next; then fail "paging also skipped the track"; else pass "paging doesn't skip the track"; fi
   adb shell input swipe $((W / 4)) "$mid" $((W * 4 / 5)) "$mid" 250; sleep 1.2
-  expect "$(state p_back)" expanded Activity "swiping back returns to the music page"
+  [ -n "$worked" ] && expect "$(state p_back)" expanded Activity "swiping back returns to the music page"
   tap $((W / 2)) $((H * 6 / 10)); sleep 1
 
   # --- shortcut tiles (same code as tapping each tile)

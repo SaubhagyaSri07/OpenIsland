@@ -79,7 +79,13 @@ class TestDriver : BroadcastReceiver() {
                 Log.i("OITEST", "label=replied text=${text?.toString()?.replace(' ', '_') ?: "none"}")
                 app.getSystemService(NotificationManager::class.java).cancel(MESSAGE_ID)
             }
-            "dump" -> dump(app, intent.getStringExtra("label") ?: "state")
+            // Wait two frames so the island has finished any layout in flight before measuring it.
+            "dump" -> {
+                val label = intent.getStringExtra("label") ?: "state"
+                android.view.Choreographer.getInstance().postFrameCallback {
+                    android.view.Choreographer.getInstance().postFrameCallback { dump(app, label) }
+                }
+            }
         }
     }
 

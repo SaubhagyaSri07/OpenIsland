@@ -86,6 +86,28 @@ class GestureTest {
     }
 
     @Test
+    fun pagingWorksFromTheTitleRow() = pagingAt(0.28f)
+
+    @Test
+    fun pagingWorksFromTheControlsRow() = pagingAt(0.75f)
+
+    private fun pagingAt(fraction: Float) {
+        IslandStore.putActivity(Samples.media)
+        IslandStore.expand(Expanded.Activity(Samples.media.id))
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        compose.onNodeWithTag("island").performTouchInput {
+            val y = top + (bottom - top) * fraction
+            down(androidx.compose.ui.geometry.Offset(right - 80f, y))
+            repeat(7) { i -> moveTo(androidx.compose.ui.geometry.Offset(right - 80f - (i + 1) * 85f, y), delayMillis = 35) }
+            up()
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        assertEquals("swipe at ${(fraction * 100).toInt()}% of the card height", Expanded.QuickPanel, IslandStore.expanded.value)
+    }
+
+    @Test
     fun swipingTheOpenIslandMovesBetweenPages() {
         IslandStore.putActivity(Samples.media)
         IslandStore.expand(Expanded.Activity(Samples.media.id))
