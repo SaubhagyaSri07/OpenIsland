@@ -23,22 +23,22 @@
 
 ---
 
-## ✨ What it does
+## What it does
 
 | | |
 |---|---|
-| 🎵 **Music** | Album art, a visualiser, a seek bar and play/pause/skip for Spotify, YouTube Music, podcasts, audiobooks and any other player |
-| 🔔 **Notifications** | Pop-up pills or cards with the sender's photo and **reply right from the island** |
-| ⏱️ **Timer & stopwatch** | Built in, plus countdowns from Clock and workout apps |
-| 🧭 **Navigation** | Turn-by-turn arrows from Google Maps, Waze and more |
-| ⚡ **Charging** | Plug-in animation, battery level, temperature and time to full |
-| 📞 **Calls & recording** | Call timer and a recording indicator |
-| ⬇️ **Progress** | Downloads, installs and uploads |
-| 🏏 **Live updates** | Sports scores, food delivery, rides |
-| 🔦 **Quick controls** | Flashlight with brightness levels, volume, brightness and sound mode, plus any home-screen widget |
-| 👆 **Gestures** | Tap, double-tap, long-press and four swipe directions, each set to any of 23 actions |
-| 🎨 **Make it yours** | Themes (including Material You), five shapes, colours, borders, size, position and animation speed |
-| 🛡️ **OLED-friendly** | Burn-in protection that slowly dims content that doesn't change |
+| **Music** | Album art, a visualiser, a seek bar and play/pause/skip for Spotify, YouTube Music, podcasts, audiobooks and any other player |
+| **Notifications** | Pop-up pills or cards with the sender's photo and **reply right from the island** |
+| **Timer & stopwatch** | Built in, plus countdowns from Clock and workout apps |
+| **Navigation** | Turn-by-turn arrows from Google Maps, Waze and more |
+| **Charging** | Plug-in animation, battery level, temperature and time to full |
+| **Calls & recording** | Call timer and a recording indicator |
+| **Progress** | Downloads, installs and uploads |
+| **Live updates** | Sports scores, food delivery, rides |
+| **Quick controls** | Flashlight with brightness levels, volume, brightness and sound mode, plus any home-screen widget |
+| **Gestures** | Tap, double-tap, long-press and four swipe directions, each set to any of 23 actions |
+| **Make it yours** | Themes (including Material You), five shapes, colours, borders, size, position and animation speed |
+| **OLED-friendly** | Burn-in protection that slowly dims content that doesn't change |
 
 <details>
 <summary><b>Full feature list and comparison with Expressive Island</b></summary>
@@ -48,7 +48,7 @@ See **[docs/FEATURES.md](docs/FEATURES.md)**: every feature, how it works, and w
 
 ---
 
-## 📲 Install in 2 minutes
+## Install in 2 minutes
 
 1. **Download** [OpenIsland.apk](https://github.com/SaubhagyaSri07/OpenIsland/releases/latest/download/OpenIsland.apk) on your phone.
 2. **Open the file.** If Android asks, allow your browser or file manager to *install unknown apps*.
@@ -56,31 +56,31 @@ See **[docs/FEATURES.md](docs/FEATURES.md)**: every feature, how it works, and w
    - **Display over other apps**, which shows the island
    - **Notification access**, for music, notifications, timers and navigation
 4. **Greyed-out switch?** Android 13+ protects these settings for apps installed from a file. Go to **App info → ⋮ (top right) → Allow restricted settings**, then try again. The Permissions screen has a shortcut.
-5. On the home screen, tap **Test notification**. You should see it in the island. 🎉
+5. On the home screen, tap **Test notification**. You should see it in the island.
 
-> 💡 **Optional but recommended:** turn on the **accessibility service** so the island draws *above* the status bar and can take screenshots, show on the lock screen and hide in apps you pick. It only notices which app is open and never reads your screen.
+> **Optional but recommended:** turn on the **accessibility service** so the island draws *above* the status bar and can take screenshots, show on the lock screen and hide in apps you pick. It only notices which app is open and never reads your screen.
 
-### 🔄 Updating
+### Updating
 
 Download the newest [OpenIsland.apk](https://github.com/SaubhagyaSri07/OpenIsland/releases/latest/download/OpenIsland.apk) and install it over the old one. **Your settings are kept.** Every release is signed with the same key, so Android treats it as a normal update.
 
 ---
 
-## 🔐 Permissions, in plain words
+## Permissions, in plain words
 
 | Permission | Why OpenIsland asks | Needed? |
 |---|---|---|
-| Display over other apps | To draw the island on top of other apps | ✅ Yes |
-| Notification access | To read music info, notifications, timers, navigation and downloads | ✅ For most features |
+| Display over other apps | To draw the island on top of other apps | Yes |
+| Notification access | To read music info, notifications, timers, navigation and downloads | For most features |
 | Accessibility service | Island above the status bar, screenshots, lock screen, per-app hiding | Optional |
 | Modify system settings | Brightness slider | Optional |
 | Do Not Disturb access | Switching to Silent | Optional |
 | Microphone | The *real* music visualiser (reads sound levels only, records nothing) | Optional |
-| Internet | **Not requested.** Nothing ever leaves your phone. | ❌ Never |
+| Internet | **Not requested.** Nothing ever leaves your phone. | Never |
 
 ---
 
-## 🛠️ Tips for the best experience
+## Tips for the best experience
 
 - **The island disappears after a while?** Your phone is closing it to save battery. Set OpenIsland to **Unrestricted** battery (Permissions → Unrestricted battery).
   - On Xiaomi, OnePlus, OPPO, realme and vivo, also lock it in the recent-apps screen.
@@ -89,7 +89,7 @@ Download the newest [OpenIsland.apk](https://github.com/SaubhagyaSri07/OpenIslan
 
 ---
 
-## ❓ FAQ
+## FAQ
 
 <details>
 <summary><b>Is it really free?</b></summary>
@@ -119,7 +119,7 @@ Open <b>OpenIsland → Diagnostics & support → Share diagnostic report</b>, th
 ---
 
 <details>
-<summary><b>👩‍💻 For developers</b></summary>
+<summary><b>For developers</b></summary>
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · minSdk 26 · targetSdk 35
 
