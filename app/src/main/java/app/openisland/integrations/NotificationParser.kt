@@ -20,6 +20,8 @@ import app.openisland.core.ProgressActivity
 import app.openisland.settings.AppFilterMode
 import app.openisland.settings.Integration
 import app.openisland.settings.SettingsRepository
+import app.openisland.settings.SystemPopupMode
+import app.openisland.core.EventLog
 import app.openisland.util.AppInfo
 import app.openisland.util.toBitmap
 
@@ -181,6 +183,18 @@ class NotificationParser(private val context: Context) {
 
         val item = buildItem(sbn, n, extras, hideContent)
         if (item.title.isBlank() && item.text.isBlank()) return
+
+        // Will the phone show its own heads-up pop-up for this? (High importance, not filtered by
+        // Do Not Disturb, phone unlocked, and not just a silent update.) If so, avoid the overlap.
+        val popsUp = showsSystemPopup(ranking?.importance, ranking?.matchesInterruptionFilter() ?: true, locked, isUpdate && onlyOnce)
+        if (popsUp) {
+            IslandStore.notePopupApp(pkg)
+            if (s.popupMode == SystemPopupMode.STEP_ASIDE) {
+                EventLog.log("step aside for pop-up from $pkg")
+                IslandStore.stepAside(s.popupDurationSec * 1000L)
+                return
+            }
+        }
         IslandStore.pushNotification(item)
     }
 
@@ -281,6 +295,14 @@ class NotificationParser(private val context: Context) {
         }?.filter { it.title.isNotBlank() } ?: emptyList()
 
     companion object {
+        /**
+         * Whether Android will show its own heads-up pop-up for a notification: high importance,
+         * not suppressed by Do Not Disturb, phone unlocked, and not a quiet update of one already shown.
+         */
+        fun showsSystemPopup(importance: Int?, matchesInterruptionFilter: Boolean, locked: Boolean, quietUpdate: Boolean): Boolean =
+            !locked && !quietUpdate && importance != null &&
+                importance >= android.app.NotificationManager.IMPORTANCE_HIGH && matchesInterruptionFilter
+
         /** Notification.FLAG_PROMOTED_ONGOING (Android 16 Live Updates). */
         private const val FLAG_PROMOTED_ONGOING = 0x00040000
 

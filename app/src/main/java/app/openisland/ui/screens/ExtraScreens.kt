@@ -12,6 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
@@ -293,6 +301,103 @@ fun DiagnosticsScreen(refresh: Int) {
                 }) { Text("Clear", color = Danger) }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+// ======================================================================
+// Shortcuts page editor
+// ======================================================================
+
+@Composable
+fun ShortcutsScreen(navigate: (Screen) -> Unit) {
+    val s = SettingsRepository.settings.collectAsState().value
+    val ctx = LocalContext.current
+    val a11y by IslandStore.accessibilityConnected.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    val tiles = s.shortcutTiles
+
+    fun update(list: List<String>) = SettingsRepository.update { it.copy(shortcutTiles = list) }
+    fun move(i: Int, d: Int) {
+        val j = i + d
+        if (j !in tiles.indices) return
+        update(tiles.toMutableList().apply { add(j, removeAt(i)) })
+    }
+
+    Column {
+        Section(
+            "On the shortcuts page (${tiles.size}/${app.openisland.settings.IslandSettings.MAX_SHORTCUTS})",
+            footer = "Open the island and swipe to the last page to use them. They're shown in this order, four per row."
+        ) {
+            if (tiles.isEmpty()) RowBase("No shortcuts", "Add apps or controls below")
+            tiles.forEachIndexed { i, id ->
+                if (i > 0) Divider()
+                val isApp = id.startsWith("app:")
+                val pkg = id.removePrefix("app:")
+                val spec = if (isApp) null else app.openisland.island.builtInShortcut(id)
+                val title = if (isApp) remember(pkg) { app.openisland.util.AppInfo.label(ctx, pkg) } else spec?.label ?: id
+                val subtitle = when {
+                    isApp -> "App"
+                    spec?.needsAccessibility == true && !a11y -> "Needs the accessibility service"
+                    else -> "Control"
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isApp) {
+                        val icon = remember(pkg) { app.openisland.util.AppInfo.icon(ctx, pkg, 96)?.asImageBitmap() }
+                        if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(34.dp))
+                        else Icon(Icons.Rounded.Apps, null, Modifier.size(34.dp))
+                    } else {
+                        Icon(spec?.icon ?: Icons.Rounded.Apps, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp).padding(5.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(title, style = MaterialTheme.typography.bodyLarge)
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                    }
+                    IconButton(onClick = { move(i, -1) }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Move up") }
+                    IconButton(onClick = { move(i, 1) }, enabled = i < tiles.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Move down") }
+                    IconButton(onClick = { update(tiles - id) }) { Icon(Icons.Rounded.Close, "Remove", tint = Danger) }
+                }
+            }
+        }
+        Section {
+            RowBase("Add a control", "Torch, sound mode, volume, timer, lock and more", Icons.Rounded.Add, onClick = { adding = true })
+            Divider()
+            RowBase("Add apps", "Any app on your phone", Icons.Rounded.Apps, onClick = { navigate(Screen.AppPicker(AppPickTarget.SHORTCUT_APPS)) })
+            Divider()
+            RowBase("Reset to defaults") {
+                TextButton(onClick = { update(app.openisland.settings.IslandSettings.DEFAULT_SHORTCUTS) }) { Text("Reset") }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (adding) {
+        val available = app.openisland.settings.IslandSettings.BUILT_IN_SHORTCUTS.filter { it !in tiles }
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add a control") },
+            text = {
+                Column {
+                    if (available.isEmpty()) Text("All controls are already on the page.")
+                    available.forEach { id ->
+                        val spec = app.openisland.island.builtInShortcut(id) ?: return@forEach
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                if (tiles.size < app.openisland.settings.IslandSettings.MAX_SHORTCUTS) update(tiles + id)
+                                adding = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(spec.icon, null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(spec.label)
+                                if (spec.needsAccessibility) Text("Needs the accessibility service", style = MaterialTheme.typography.bodySmall, color = TextDim)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { adding = false }) { Text("Close") } }
         )
     }
 }

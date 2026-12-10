@@ -75,6 +75,51 @@ class LogicTest {
         assertEquals(StateNames.all, States.all.map { it.name })
     }
 
+    @Test
+    fun shortcutListIsCleanedUp() {
+        val s = IslandSettings(
+            shortcutTiles = listOf("torch", "torch", "bogus", "app:", "app:com.whatsapp") + (1..30).map { "app:com.example.app$it" }
+        ).sanitized()
+        assertEquals(listOf("torch", "app:com.whatsapp"), s.shortcutTiles.take(2))
+        assertEquals(IslandSettings.MAX_SHORTCUTS, s.shortcutTiles.size)
+        assertTrue("bogus" !in s.shortcutTiles && "app:" !in s.shortcutTiles)
+    }
+
+    @Test
+    fun shortcutsSurviveExportAndImport() {
+        SettingsRepository.update { it.copy(shortcutTiles = listOf("app:com.whatsapp", "lock", "torch")) }
+        val json = SettingsRepository.exportJson()
+        SettingsRepository.update { IslandSettings() }
+        assertTrue(SettingsRepository.importJson(json))
+        assertEquals(listOf("app:com.whatsapp", "lock", "torch"), SettingsRepository.current.shortcutTiles)
+    }
+
+    // ---------------- phone pop-ups ----------------
+
+    @Test
+    fun popupDetection() {
+        val high = android.app.NotificationManager.IMPORTANCE_HIGH
+        val default = android.app.NotificationManager.IMPORTANCE_DEFAULT
+        assertTrue(NotificationParser.showsSystemPopup(high, true, locked = false, quietUpdate = false))
+        assertFalse(NotificationParser.showsSystemPopup(default, true, locked = false, quietUpdate = false))
+        assertFalse(NotificationParser.showsSystemPopup(high, true, locked = true, quietUpdate = false))
+        assertFalse(NotificationParser.showsSystemPopup(high, false, locked = false, quietUpdate = false))
+        assertFalse(NotificationParser.showsSystemPopup(high, true, locked = false, quietUpdate = true))
+        assertFalse(NotificationParser.showsSystemPopup(null, true, locked = false, quietUpdate = false))
+    }
+
+    @Test
+    fun islandStepsAsideButNotWhileACardIsOpen() {
+        IslandStore.stepAside(5_000)
+        assertTrue(IslandStore.stepAsideUntil.value > 0)
+        resetState()
+        ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0L, IslandStore.stepAsideUntil.value)
+        IslandStore.expand(app.openisland.core.Expanded.QuickPanel)
+        IslandStore.stepAside(5_000)
+        assertEquals(0L, IslandStore.stepAsideUntil.value)
+    }
+
     // ---------------- notifications ----------------
 
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()

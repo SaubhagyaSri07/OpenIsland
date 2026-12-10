@@ -51,6 +51,7 @@ import app.openisland.ui.screens.AppPickerScreen
 import app.openisland.ui.screens.AppearanceScreen
 import app.openisland.ui.screens.BehaviourScreen
 import app.openisland.ui.screens.CalibrationScreen
+import app.openisland.ui.screens.ShortcutsScreen
 import app.openisland.ui.screens.DiagnosticsScreen
 import app.openisland.ui.screens.GesturesScreen
 import app.openisland.ui.screens.HomeScreen
@@ -91,6 +92,20 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme { AppRoot() }
         }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Lets the island open a specific settings screen (e.g. "Edit shortcuts"). */
+    private fun handleIntent(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_SCREEN)) {
+            "shortcuts" -> if (stack.lastOrNull() != Screen.Shortcuts) stack.add(Screen.Shortcuts)
+        }
+        intent?.removeExtra(EXTRA_SCREEN)
     }
 
     override fun onResume() {
@@ -148,6 +163,7 @@ class MainActivity : ComponentActivity() {
                                 Screen.Tools -> ToolsScreen()
                                 Screen.About -> AboutScreen()
                                 Screen.Calibration -> CalibrationScreen()
+                                Screen.Shortcuts -> ShortcutsScreen { navigate(it) }
                                 Screen.Diagnostics -> DiagnosticsScreen(refresh)
                                 else -> Unit
                             }
@@ -213,6 +229,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_SCREEN = "app.openisland.SCREEN"
         private const val REQ_CONFIGURE = 4711
     }
 }

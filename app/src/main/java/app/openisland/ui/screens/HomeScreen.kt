@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CenterFocusStrong
@@ -78,7 +79,7 @@ import app.openisland.ui.theme.Warning
 import app.openisland.util.Permissions
 
 enum class PreviewState(val label: String) {
-    IDLE("Idle"), MUSIC("Music"), NOTIFICATION("Notification"), CHARGING("Charging"), EXPANDED("Expanded"), PANEL("Quick panel")
+    IDLE("Idle"), MUSIC("Music"), NOTIFICATION("Notification"), CHARGING("Charging"), EXPANDED("Expanded"), PANEL("Shortcuts")
 }
 
 private fun sampleMedia(playing: Boolean = true) = MediaActivity(
@@ -237,7 +238,9 @@ fun HomeScreen(refresh: Int, navigate: (Screen) -> Unit) {
             Divider()
             NavRow("Live activities", "Media, navigation, timers, charging… order & toggles", Icons.Rounded.Bolt) { navigate(Screen.Integrations) }
             Divider()
-            NavRow("Gestures & shortcuts", "Tap, double-tap, long-press, swipes, haptics, widget", Icons.Rounded.TouchApp) { navigate(Screen.Gestures) }
+            NavRow("Shortcuts", "Apps and controls on the shortcuts page", Icons.Rounded.Apps) { navigate(Screen.Shortcuts) }
+            Divider()
+            NavRow("Gestures", "Tap, double-tap, long-press, swipes, haptics, widget", Icons.Rounded.TouchApp) { navigate(Screen.Gestures) }
             Divider()
             NavRow("Behaviour", "Idle look, lock screen, burn-in protection, hiding", Icons.Rounded.Tune) { navigate(Screen.Behaviour) }
             Divider()

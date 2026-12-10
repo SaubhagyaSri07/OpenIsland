@@ -246,6 +246,34 @@ object IslandStore {
         _hiddenUntil.value = 0L
     }
 
+    // ---------------- phone's own pop-ups ----------------
+
+    private val _stepAsideUntil = MutableStateFlow(0L)
+    /** elapsedRealtime until which the island stays out of the way of a system heads-up pop-up. */
+    val stepAsideUntil: StateFlow<Long> = _stepAsideUntil.asStateFlow()
+    private var stepAsideJob: Job? = null
+
+    /** Hide briefly while the phone shows its own pop-up. Never yanks away a card the user has open. */
+    fun stepAside(durationMs: Long) {
+        if (_expanded.value != null) return
+        val until = SystemClock.elapsedRealtime() + durationMs
+        if (until <= _stepAsideUntil.value) return
+        _stepAsideUntil.value = until
+        stepAsideJob?.cancel()
+        stepAsideJob = scope.launch {
+            delay(durationMs)
+            _stepAsideUntil.value = 0L
+        }
+    }
+
+    private val _popupApps = MutableStateFlow<Set<String>>(emptySet())
+    /** Apps seen sending notifications the phone shows as pop-ups (offered as "turn off pop-ups" links). */
+    val popupApps: StateFlow<Set<String>> = _popupApps.asStateFlow()
+
+    fun notePopupApp(pkg: String) {
+        if (pkg !in _popupApps.value) _popupApps.update { it + pkg }
+    }
+
     // ---------------- visualiser ----------------
 
     fun setVisualizer(levels: FloatArray) {

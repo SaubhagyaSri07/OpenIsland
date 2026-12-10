@@ -95,6 +95,9 @@ object SettingsRepository {
         put("notificationApps", JSONArray(s.notificationApps.toList()))
         put("showNotificationContent", s.showNotificationContent)
         put("showNotificationActions", s.showNotificationActions)
+        put("popupMode", s.popupMode.name)
+        put("popupDurationSec", s.popupDurationSec)
+        put("shortcutTiles", JSONArray(s.shortcutTiles))
         put("integrationEnabled", JSONObject().apply { s.integrationEnabled.forEach { (k, v) -> put(k.name, v) } })
         put("integrationOrder", JSONArray(s.integrationOrder.map { it.name }))
         put("eventDurationSec", s.eventDurationSec.toDouble())
@@ -204,6 +207,9 @@ object SettingsRepository {
             notificationApps = o.strSet("notificationApps", d.notificationApps),
             showNotificationContent = o.optBoolean("showNotificationContent", d.showNotificationContent),
             showNotificationActions = o.optBoolean("showNotificationActions", d.showNotificationActions),
+            popupMode = o.enumOr("popupMode", d.popupMode),
+            popupDurationSec = o.optInt("popupDurationSec", d.popupDurationSec),
+            shortcutTiles = o.optJSONArray("shortcutTiles")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: d.shortcutTiles,
             integrationEnabled = enabled,
             integrationOrder = order,
             eventDurationSec = o.f("eventDurationSec", d.eventDurationSec),

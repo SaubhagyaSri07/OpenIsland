@@ -92,6 +92,7 @@ fun IslandOverlay(@Suppress("UNUSED_PARAMETER") host: IslandWindowHost) {
     val statusBarVisible by IslandStore.statusBarVisible.collectAsState()
     val locked by IslandStore.locked.collectAsState()
     val calibrating by IslandStore.calibrating.collectAsState()
+    val stepAsideUntil by IslandStore.stepAsideUntil.collectAsState()
 
     val focus = IslandController.focus(s, transient, notification, activities)
     val alarm = transient is TransientEvent.TimerFinished
@@ -99,7 +100,8 @@ fun IslandOverlay(@Suppress("UNUSED_PARAMETER") host: IslandWindowHost) {
         (landscape && s.hideInLandscape) ||
         (s.hideInFullscreen && !statusBarVisible) ||
         (foreground != null && foreground in s.hiddenApps) ||
-        (locked && !s.showOnLockScreen)
+        (locked && !s.showOnLockScreen) ||
+        (stepAsideUntil > 0 && expanded == null)
     val idleHidden = focus is Focus.Idle && expanded == null && s.idleMode == IdleMode.HIDDEN
     val visible = alarm || calibrating || (!hiddenByRule && !idleHidden)
 
@@ -181,8 +183,7 @@ private data class Display(val key: String, val focus: Focus, val expanded: Expa
 
 private fun displayKey(focus: Focus, expanded: Expanded?): String = expanded?.let {
     when (it) {
-        is Expanded.Activity -> "e:a:" + it.id
-        is Expanded.Notification -> "e:n:" + it.key
+        is Expanded.Activity, is Expanded.Notification, Expanded.QuickPanel -> "e:pages"
         else -> "e:" + it::class.java.simpleName
     }
 } ?: when (focus) {
@@ -259,7 +260,7 @@ fun IslandSurface(
             val e = d.expanded
             if (e != null) {
                 Box(Modifier.width(expandedWidth)) {
-                    ExpandedBody(e, s, colors, activities, notification)
+                    ExpandedBody(e, s, colors, activities, notification, interactive)
                 }
             } else {
                 CompactContent(d.focus, s, colors)
@@ -276,17 +277,11 @@ private fun ExpandedBody(
     colors: IslandColors,
     activities: Map<String, LiveActivity>,
     notification: NotificationItem?,
+    interactive: Boolean,
 ) {
     when (e) {
-        is Expanded.Activity -> {
-            val a = activities[e.id]
-            if (a != null) ActivityCard(a, s, colors) else LaunchedEffect(e) { IslandStore.collapse() }
-        }
-        is Expanded.Notification -> {
-            val n = notification?.takeIf { it.key == e.key }
-            if (n != null) NotificationCard(n, colors) else LaunchedEffect(e) { IslandStore.collapse() }
-        }
-        Expanded.QuickPanel -> QuickPanel(s, colors)
+        is Expanded.Activity, is Expanded.Notification, Expanded.QuickPanel ->
+            IslandPages(e, s, colors, activities, notification, interactive)
         Expanded.Volume -> VolumeCard(colors)
         Expanded.Brightness -> BrightnessCard(colors)
         Expanded.Flashlight -> FlashlightCard(colors)

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -275,6 +276,7 @@ fun NotificationsScreen(navigate: (Screen) -> Unit) {
             Divider()
             SwitchRow("Show action buttons", s.showNotificationActions, { v -> set { it.copy(showNotificationActions = v) } }, "Reply, mark as read, etc. Inline reply works where the app supports it.")
         }
+        PopupSection(s)
         Section("Filters") {
             SwitchRow("Ignore silent & low-importance", s.filterSilent, { v -> set { it.copy(filterSilent = v) } }, "Also respects Do Not Disturb")
             Divider()
@@ -589,3 +591,51 @@ fun AboutScreen() {
         )
     }
 }
+
+
+/** What to do when the phone shows its own pop-up (heads-up) for a notification. */
+@Composable
+private fun PopupSection(s: IslandSettings) {
+    val ctx = LocalContext.current
+    val popupApps by IslandStore.popupApps.collectAsState()
+    Section(
+        "When the phone shows its own pop-up",
+        footer = "Apps like WhatsApp and Messages also make the phone show a pop-up at the top of the screen, " +
+            "in the same spot as the island. Android doesn't let other apps hide those pop-ups. " +
+            "Either let the island step aside, or turn off pop-ups for those apps so the island shows the message instead. " +
+            "On Xiaomi, Redmi and POCO phones this setting is called \u201cFloating notifications\u201d."
+    ) {
+        app.openisland.settings.SystemPopupMode.entries.forEach { mode ->
+            Row(
+                Modifier.fillMaxWidth().clickable { set { it.copy(popupMode = mode) } }.padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.RadioButton(selected = s.popupMode == mode, onClick = { set { it.copy(popupMode = mode) } })
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(mode.description, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                }
+            }
+        }
+        if (s.popupMode == app.openisland.settings.SystemPopupMode.STEP_ASIDE) {
+            Divider()
+            SliderRow("Step aside for", s.popupDurationSec.toFloat(), 2f..15f, { v -> set { it.copy(popupDurationSec = v.toInt()) } }, { "${it.toInt()} s" }, steps = 12)
+        }
+        Divider()
+        if (popupApps.isEmpty()) {
+            RowBase("Turn off pop-ups for an app", "Apps that send pop-ups will be listed here once they do. You can also do it from App info.")
+        } else {
+            popupApps.sorted().forEachIndexed { i, pkg ->
+                if (i > 0) Divider()
+                RowBase(AppInfo.label(ctx, pkg), "Shows the phone's own pop-up") {
+                    TextButton(onClick = { ctx.openSafely(appNotificationSettings(pkg)) }) { Text("Turn off") }
+                }
+            }
+        }
+    }
+}
+
+/** System notification settings page for one app (where pop-ups / floating notifications are switched off). */
+private fun appNotificationSettings(pkg: String): Intent =
+    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg)

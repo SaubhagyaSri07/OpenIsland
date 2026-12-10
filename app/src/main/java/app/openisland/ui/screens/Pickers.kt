@@ -54,6 +54,7 @@ enum class AppPickTarget(val title: String, val multi: Boolean, val hint: String
     IGNORED_MEDIA("Ignored media apps", true, "Media from these apps won't appear in the island"),
     HIDDEN_APPS("Hide island in", true, "The island hides while these apps are open (needs accessibility)"),
     GESTURE_APP("Launch app", false, "App to open with this gesture"),
+    SHORTCUT_APPS("Shortcut apps", true, "Apps to show on the island's shortcuts page"),
 }
 
 private fun selection(s: IslandSettings, target: AppPickTarget, gesture: Gesture?): Set<String> = when (target) {
@@ -62,6 +63,7 @@ private fun selection(s: IslandSettings, target: AppPickTarget, gesture: Gesture
     AppPickTarget.IGNORED_MEDIA -> s.ignoredMediaApps
     AppPickTarget.HIDDEN_APPS -> s.hiddenApps
     AppPickTarget.GESTURE_APP -> setOfNotNull(gesture?.let { s.gesture(it).appPackage })
+    AppPickTarget.SHORTCUT_APPS -> s.shortcutTiles.filter { it.startsWith("app:") }.map { it.removePrefix("app:") }.toSet()
 }
 
 private fun applyPick(target: AppPickTarget, gesture: Gesture?, pkg: String, checked: Boolean) = SettingsRepository.update { s ->
@@ -71,6 +73,13 @@ private fun applyPick(target: AppPickTarget, gesture: Gesture?, pkg: String, che
         AppPickTarget.LIVE_UPDATE_APPS -> s.copy(liveUpdateApps = s.liveUpdateApps.toggle())
         AppPickTarget.IGNORED_MEDIA -> s.copy(ignoredMediaApps = s.ignoredMediaApps.toggle())
         AppPickTarget.HIDDEN_APPS -> s.copy(hiddenApps = s.hiddenApps.toggle())
+        AppPickTarget.SHORTCUT_APPS -> {
+            val tile = "app:$pkg"
+            if (checked) {
+                if (tile in s.shortcutTiles || s.shortcutTiles.size >= IslandSettings.MAX_SHORTCUTS) s
+                else s.copy(shortcutTiles = s.shortcutTiles + tile)
+            } else s.copy(shortcutTiles = s.shortcutTiles - tile)
+        }
         AppPickTarget.GESTURE_APP -> if (gesture == null) s
             else s.copy(gestures = s.gestures + (gesture to GestureBinding(GestureAction.LAUNCH_APP, pkg)))
     }

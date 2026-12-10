@@ -3,6 +3,13 @@ package app.openisland.island
 import android.content.Intent
 import android.media.AudioManager
 import androidx.compose.foundation.background
+import app.openisland.util.AppInfo
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,16 +99,83 @@ private fun Tile(icon: ImageVector, label: String, colors: IslandColors, active:
     }
 }
 
-// ---------------- quick panel ----------------
+// ---------------- shortcuts page ----------------
 
+/** A built-in shortcut tile. App shortcuts are stored as "app:<package>". */
+data class ShortcutSpec(val id: String, val label: String, val icon: ImageVector, val needsAccessibility: Boolean = false)
+
+fun builtInShortcut(id: String): ShortcutSpec? = when (id) {
+    "torch" -> ShortcutSpec(id, "Torch", Icons.Rounded.FlashlightOn)
+    "sound" -> ShortcutSpec(id, "Sound mode", Icons.Rounded.NotificationsActive)
+    "volume" -> ShortcutSpec(id, "Volume", Icons.Rounded.VolumeUp)
+    "brightness" -> ShortcutSpec(id, "Brightness", Icons.Rounded.Brightness6)
+    "timer" -> ShortcutSpec(id, "Timer", Icons.Rounded.Timer)
+    "screenshot" -> ShortcutSpec(id, "Screenshot", Icons.Rounded.Screenshot, needsAccessibility = true)
+    "widget" -> ShortcutSpec(id, "Widget", Icons.Rounded.Widgets)
+    "assistant" -> ShortcutSpec(id, "Assistant", Icons.Rounded.KeyboardVoice)
+    "lock" -> ShortcutSpec(id, "Lock", Icons.Rounded.Lock, needsAccessibility = true)
+    "shade" -> ShortcutSpec(id, "Notifications", Icons.Rounded.Notifications, needsAccessibility = true)
+    "recents" -> ShortcutSpec(id, "Recent apps", Icons.Rounded.Apps, needsAccessibility = true)
+    "hide" -> ShortcutSpec(id, "Hide island", Icons.Rounded.VisibilityOff)
+    else -> null
+}
+
+@Composable
+private fun AppTile(pkg: String, colors: IslandColors) {
+    val context = LocalContext.current
+    val icon = remember(pkg) { AppInfo.icon(context, pkg, 128)?.asImageBitmap() }
+    val label = remember(pkg) { AppInfo.label(context, pkg) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
+        Box(
+            Modifier.size(52.dp).clip(CircleShape).background(colors.surface).clickable {
+                IslandStore.touch()
+                IslandStore.collapse()
+                if (!AppInfo.launch(context, pkg)) IslandController.message("$label isn't installed")
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            if (icon != null) androidx.compose.foundation.Image(icon, label, Modifier.size(34.dp).clip(CircleShape))
+            else Icon(Icons.Rounded.Apps, label, tint = colors.text, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        IslandText(label, colors.textDim, 11)
+    }
+}
+
+@Composable
+private fun BuiltInTile(spec: ShortcutSpec, colors: IslandColors) {
+    val context = LocalContext.current
+    val torch by Flashlight.isOn.collectAsState()
+    var ringer by remember { mutableIntStateOf(SoundControls.ringerMode(context)) }
+    fun run(action: GestureAction) = IslandController.perform(GestureBinding(action))
+    when (spec.id) {
+        "torch" -> Tile(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, spec.label, colors, torch) {
+            if (!Flashlight.toggle(context)) IslandController.message("No flashlight on this device")
+        }
+        "sound" -> Tile(ringerIcon(ringer), ringerLabel(ringer), colors) {
+            run(GestureAction.CYCLE_SOUND_MODE)
+            ringer = SoundControls.ringerMode(context)
+        }
+        "volume" -> Tile(spec.icon, spec.label, colors) { IslandStore.expand(Expanded.Volume) }
+        "brightness" -> Tile(spec.icon, spec.label, colors) { IslandStore.expand(Expanded.Brightness) }
+        "timer" -> Tile(spec.icon, spec.label, colors) { IslandStore.expand(Expanded.Timer) }
+        "screenshot" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.SCREENSHOT) }
+        "widget" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.WIDGET_CARD) }
+        "assistant" -> Tile(spec.icon, spec.label, colors) { IslandStore.collapse(); run(GestureAction.ASSISTANT) }
+        "lock" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.LOCK_SCREEN) }
+        "shade" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.NOTIFICATION_SHADE) }
+        "recents" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.RECENTS) }
+        "hide" -> Tile(spec.icon, spec.label, colors) { run(GestureAction.HIDE_TEMPORARILY) }
+    }
+}
+
+/** The shortcuts page: clock, battery and the user's own grid of shortcuts (built-in and apps). */
 @Composable
 fun QuickPanel(s: IslandSettings, colors: IslandColors) {
     val context = LocalContext.current
     val now by rememberNow(15_000)
     val level by BatteryState.level.collectAsState()
     val charging by BatteryState.charging.collectAsState()
-    val torch by Flashlight.isOn.collectAsState()
-    var ringer by remember { mutableIntStateOf(SoundControls.ringerMode(context)) }
 
     CardColumn {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,36 +184,41 @@ fun QuickPanel(s: IslandSettings, colors: IslandColors) {
                 IslandText(DateFormat.getDateInstance(DateFormat.FULL).format(Date(now)), colors.textDim, 12)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IslandText("${level.coerceAtLeast(0)}%", if (charging) Green else colors.text, 15, FontWeight.SemiBold)
-                Spacer(Modifier.width(6.dp))
-                BatteryGlyph(level, charging, colors, 26.dp)
+                if (level >= 0) {
+                    IslandText("$level%", if (charging) Green else colors.text, 15, FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    BatteryGlyph(level, charging, colors, 26.dp)
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Tile(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, "Torch", colors, torch) {
-                if (!Flashlight.toggle(context)) IslandController.message("No flashlight on this device")
+        if (s.shortcutTiles.isEmpty()) {
+            IslandText("No shortcuts yet.", colors.textDim, 13)
+        }
+        s.shortcutTiles.chunked(4).forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { id ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        if (id.startsWith("app:")) AppTile(id.removePrefix("app:"), colors)
+                        else builtInShortcut(id)?.let { BuiltInTile(it, colors) }
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Tile(ringerIcon(ringer), ringerLabel(ringer), colors) {
-                IslandController.perform(GestureBinding(GestureAction.CYCLE_SOUND_MODE))
-                ringer = SoundControls.ringerMode(context)
-            }
-            Tile(Icons.Rounded.VolumeUp, "Volume", colors) { IslandStore.expand(Expanded.Volume) }
-            Tile(Icons.Rounded.Brightness6, "Brightness", colors) { IslandStore.expand(Expanded.Brightness) }
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Tile(Icons.Rounded.Timer, "Timer", colors) { IslandStore.expand(Expanded.Timer) }
-            Tile(Icons.Rounded.Screenshot, "Screenshot", colors) {
-                IslandController.perform(GestureBinding(GestureAction.SCREENSHOT))
-            }
-            Tile(Icons.Rounded.Widgets, "Widget", colors) {
-                IslandController.perform(GestureBinding(GestureAction.WIDGET_CARD))
-            }
-            Tile(Icons.Rounded.KeyboardVoice, "Assistant", colors) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IslandChip("Edit shortcuts", colors, {
                 IslandStore.collapse()
-                IslandController.perform(GestureBinding(GestureAction.ASSISTANT))
-            }
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(context, app.openisland.ui.MainActivity::class.java)
+                            .putExtra(app.openisland.ui.MainActivity.EXTRA_SCREEN, "shortcuts")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    )
+                }
+            })
         }
     }
 }

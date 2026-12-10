@@ -30,6 +30,13 @@ enum class IdleMode(val label: String) {
     PILL("Small pill"), HIDDEN("Hidden"), CLOCK("Clock"), BATTERY("Battery"), CLOCK_BATTERY("Clock + battery")
 }
 
+/** What the island does when the phone shows its own heads-up pop-up for the same notification. */
+enum class SystemPopupMode(val label: String, val description: String) {
+    STEP_ASIDE("Step aside", "The island hides while the phone's own pop-up is on screen, so they never overlap"),
+    ISLAND_ONLY("Island only", "Notifications appear in the island. Turn off the phone's pop-ups for those apps below"),
+    BOTH("Show both", "The island and the phone's pop-up both appear (they may overlap)")
+}
+
 enum class NotificationMode(val label: String) { COMPACT("Minimised pill"), EXPANDED("Expanded card") }
 
 enum class AppFilterMode(val label: String) { ALL_EXCEPT("All apps except selected"), ONLY_SELECTED("Only selected apps") }
@@ -51,7 +58,7 @@ enum class GestureAction(val label: String, val needsAccessibility: Boolean = fa
     NONE("Do nothing"),
     TOGGLE_EXPAND("Expand / collapse"),
     OPEN_SOURCE_APP("Open the app behind the activity"),
-    QUICK_PANEL("Show quick panel"),
+    QUICK_PANEL("Show shortcuts"),
     PLAY_PAUSE("Play / pause media"),
     NEXT_TRACK("Next track"),
     PREVIOUS_TRACK("Previous track"),
@@ -151,6 +158,8 @@ data class IslandSettings(
     val notificationApps: Set<String> = emptySet(),
     val showNotificationContent: Boolean = true,
     val showNotificationActions: Boolean = true,
+    val popupMode: SystemPopupMode = SystemPopupMode.STEP_ASIDE,
+    val popupDurationSec: Int = 5,
 
     // Integrations
     val integrationEnabled: Map<Integration, Boolean> = Integration.entries.associateWith { true },
@@ -174,6 +183,9 @@ data class IslandSettings(
     val mediaCollapseDelaySec: Int = 30,
     val burnInProtection: Boolean = true,
     val burnInLevel: BurnInLevel = BurnInLevel.BALANCED,
+
+    // Shortcuts page: built-in tile ids, or "app:<package>" for apps.
+    val shortcutTiles: List<String> = DEFAULT_SHORTCUTS,
 
     // Tools
     val timerPresetsMin: List<Int> = listOf(1, 5, 10, 25),
@@ -207,10 +219,20 @@ data class IslandSettings(
         lowBatteryThreshold = lowBatteryThreshold.coerceIn(1, 99),
         mediaCollapseDelaySec = if (mediaCollapseDelaySec < 0) -1 else mediaCollapseDelaySec.coerceIn(1, 3600),
         timerPresetsMin = timerPresetsMin.filter { it in 1..600 }.ifEmpty { listOf(1, 5, 10, 25) },
+        popupDurationSec = popupDurationSec.coerceIn(2, 15),
+        shortcutTiles = shortcutTiles.filter { it in BUILT_IN_SHORTCUTS || (it.startsWith("app:") && it.length > 4) }
+            .distinct().take(MAX_SHORTCUTS),
     )
     fun gesture(g: Gesture) = gestures[g] ?: GestureBinding(GestureAction.NONE)
 
     companion object {
+        const val MAX_SHORTCUTS = 16
+        val BUILT_IN_SHORTCUTS = listOf(
+            "torch", "sound", "volume", "brightness", "timer", "screenshot", "widget", "assistant",
+            "lock", "shade", "recents", "hide",
+        )
+        val DEFAULT_SHORTCUTS = listOf("torch", "sound", "volume", "brightness", "timer", "screenshot", "widget", "assistant")
+
         val DEFAULT_LIVE_APPS = setOf(
             "com.google.android.apps.maps",
             "com.google.android.googlequicksearchbox", // Google app: live sports scores
