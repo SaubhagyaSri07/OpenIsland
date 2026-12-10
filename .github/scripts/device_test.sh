@@ -201,11 +201,6 @@ run_mode() {
   sleep 1
 }
 
-run_mode overlay
-run_mode accessibility
-run_features
-run_settings
-run_monkey
 
 # ---------------------------------------------------------------- everything else
 # Runs with the accessibility service on (left on by the accessibility pass), like most users.
@@ -425,6 +420,12 @@ run_monkey() {
   fi
   home
 }
+
+# ---------------------------------------------------------------- run everything
+for step in "run_mode overlay" "run_mode accessibility" run_features run_settings run_monkey; do
+  if ! declare -F "${step%% *}" > /dev/null; then fail "test step ${step%% *} is missing from the script"; continue; fi
+  $step
+done
 
 # ---------------------------------------------------------------- crashes
 adb logcat -d -b crash > "$OUT/crash-log.txt" 2>/dev/null
