@@ -135,7 +135,8 @@ fun IslandPreview(s: IslandSettings, state: PreviewState, height: Int = 230) {
             Spacer(Modifier.weight(1f))
             Text("●●● 87%", color = Color.White, style = MaterialTheme.typography.bodySmall)
         }
-        Box(Modifier.padding(top = (6 + s.offsetYDp.coerceIn(-10f, 40f)).dp)) {
+        // Padding can't be negative: an island nudged above the top edge is drawn flush with it.
+        Box(Modifier.padding(top = (6 + s.offsetYDp).coerceIn(0f, 46f).dp)) {
             if (!(state == PreviewState.IDLE && s.idleMode == app.openisland.settings.IdleMode.HIDDEN)) {
                 IslandThemeProvider(s, colors) {
                     IslandSurface(s, focus, expanded, activities, notification, colors, interactive = false)
