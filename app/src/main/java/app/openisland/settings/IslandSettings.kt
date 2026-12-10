@@ -58,7 +58,7 @@ enum class Gesture(val label: String) {
 enum class GestureAction(val label: String, val needsAccessibility: Boolean = false) {
     NONE("Do nothing"),
     TOGGLE_EXPAND("Expand / collapse"),
-    OPEN_SOURCE_APP("Open the app behind the activity"),
+    OPEN_SOURCE_APP("Open the app"),
     QUICK_PANEL("Show shortcuts"),
     PLAY_PAUSE("Play / pause media"),
     NEXT_TRACK("Next track"),

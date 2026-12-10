@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -227,7 +228,12 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
 fun NavRow(title: String, subtitle: String? = null, icon: ImageVector? = null, iconTint: Color = Accent, value: String? = null, onClick: () -> Unit) {
     RowBase(title, subtitle, icon, iconTint, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = TextDim)
+            // Long values shorten with "…" so the row's own title never gets squeezed onto two lines.
+            if (value != null) Text(
+                value, style = MaterialTheme.typography.bodyMedium, color = TextDim,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp),
+            )
             Icon(Icons.Rounded.ChevronRight, null, tint = TextDim)
         }
     }
