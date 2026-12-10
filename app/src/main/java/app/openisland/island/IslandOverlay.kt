@@ -119,7 +119,8 @@ fun IslandOverlay(host: IslandWindowHost) {
     LaunchedEffect(hiddenByRule) { if (hiddenByRule && !alarm) IslandStore.collapse() }
 
     val artColor = mediaFor(focus, expanded, activities)?.artColor
-    val colors = rememberIslandColors(s, artColor)
+    val musicOpen = (expanded as? Expanded.Activity)?.let { activities[it.id] is MediaActivity } == true
+    val colors = rememberIslandColors(s, artColor, tintFromArt = musicOpen)
 
     // Window sizing: grow once to a roomy fixed size before anything animates, let the animation run
     // inside it, and shrink back to hugging the island only after it has settled. IslandFrame places
@@ -290,7 +291,7 @@ fun IslandSurface(
 
     var m = modifier
     if (s.style == IslandStyle.FLOATING) m = m.padding(10.dp).shadow(14.dp, shape, clip = false)
-    m = m.clip(shape).background(colors.background)
+    m = m.clip(shape).let { b -> colors.backgroundBrush?.let { b.background(it) } ?: b.background(colors.background) }
     if (highlight) {
         m = m.border(2.dp, colors.accent, shape)
     } else if (s.borderEnabled || s.style == IslandStyle.OUTLINE) {

@@ -1,5 +1,6 @@
 package app.openisland.island
 
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -67,6 +68,8 @@ data class IslandColors(
     val text: Color,
     val textDim: Color,
     val accent: Color,
+    /** When set, drawn instead of [background] (album-tinted music card). */
+    val backgroundBrush: androidx.compose.ui.graphics.Brush? = null,
 )
 
 /** Island text colour, provided by the overlay root so leaf composables can use it without plumbing. */
@@ -82,7 +85,7 @@ val Yellow = Color(0xFFFFD60A)
 val Blue = Color(0xFF0A84FF)
 
 @Composable
-fun rememberIslandColors(s: IslandSettings, artColor: Int?): IslandColors {
+fun rememberIslandColors(s: IslandSettings, artColor: Int?, tintFromArt: Boolean = false): IslandColors {
     val context = LocalContext.current
     val base = when (s.theme) {
         IslandTheme.DARK -> IslandColors(Color(0xFF000000), Color(0xFF1F1F25), Color.White, Color(0xFFA1A1AA), Color(s.accentColor))
@@ -99,7 +102,28 @@ fun rememberIslandColors(s: IslandSettings, artColor: Int?): IslandColors {
         }
     }
     val accent = if (s.useArtworkColors && artColor != null) Color(artColor) else base.accent
-    return base.copy(background = base.background.copy(alpha = s.opacity), accent = accent)
+    // Open music card: tint the island with the cover's colour, fading down to the theme colour.
+    val tinted = tintFromArt && s.useArtworkColors && artColor != null
+    val tintTarget = if (tinted) deepTint(Color(artColor!!), s.theme == IslandTheme.LIGHT) else base.background
+    val tint by androidx.compose.animation.animateColorAsState(tintTarget, androidx.compose.animation.core.tween(350), label = "tint")
+    val bg = base.background.copy(alpha = s.opacity)
+    if (tint == base.background) return base.copy(background = bg, accent = accent)
+    val top = androidx.compose.ui.graphics.lerp(base.background, tint, 0.85f).copy(alpha = s.opacity)
+    val bottom = androidx.compose.ui.graphics.lerp(base.background, tint, 0.35f).copy(alpha = s.opacity)
+    return base.copy(
+        background = androidx.compose.ui.graphics.lerp(base.background, tint, 0.6f).copy(alpha = s.opacity),
+        surface = androidx.compose.ui.graphics.lerp(base.surface, tint, 0.5f).let { androidx.compose.ui.graphics.lerp(it, base.text, 0.12f) },
+        accent = accent,
+        backgroundBrush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)),
+    )
+}
+
+/** A cover colour made dark (or light, for the light theme) enough to sit behind white (or black) text. */
+private fun deepTint(c: Color, light: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    if (light) { hsv[1] = hsv[1].coerceAtMost(0.35f); hsv[2] = 0.93f } else { hsv[1] = hsv[1].coerceAtMost(0.75f); hsv[2] = hsv[2].coerceIn(0.22f, 0.36f) }
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 private fun Color.compositeOver(bg: Color): Color {

@@ -213,6 +213,10 @@ class IslandNotificationListener : NotificationListenerService() {
         val ranking = rankingMap?.let { map -> Ranking().takeIf { map.getRanking(sbn.key, it) } }
         runCatching { parser.handlePosted(sbn, ranking, initial = false) }
             .onFailure { CrashLog.log(this, "notification parse ${sbn.packageName}", it) }
+        // Players often attach the cover to their notification a moment after the track changes.
+        if (sbn.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)) {
+            runCatching { media.publish() }
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

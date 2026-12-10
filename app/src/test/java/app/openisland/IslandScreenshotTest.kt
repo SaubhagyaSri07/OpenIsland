@@ -45,7 +45,10 @@ class IslandScreenshotTest(private val look: String, private val stateName: Stri
         val state = States.byName(stateName)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val colors = rememberIslandColors(s, Samples.media.artColor.takeIf { state.focus.toString().contains("Media") })
+            val musicOpen = (state.expanded as? app.openisland.core.Expanded.Activity)?.let { state.activities[it.id] is app.openisland.core.MediaActivity } == true
+            val colors = rememberIslandColors(
+                s, Samples.media.artColor.takeIf { musicOpen || state.focus.toString().contains("Media") }, tintFromArt = musicOpen,
+            )
             // A wallpaper-like backdrop so transparent and light themes are visible in the PNG.
             Box(Modifier.background(Color(0xFF3A4A7A)).padding(12.dp)) {
                 IslandThemeProvider(s, colors) {

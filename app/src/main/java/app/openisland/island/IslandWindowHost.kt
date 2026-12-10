@@ -211,7 +211,9 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent { IslandOverlay(host = this@IslandWindowHost) }
         }
-        layout.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        // MATCH_PARENT: wraps the island in a wrap-content window, fills a fixed-size window so the
+        // island can be centred in it and taps around it can be caught.
+        layout.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root = layout
         applyPosition(SettingsRepository.current)
         runCatching { wm.addView(layout, params) }.onFailure {

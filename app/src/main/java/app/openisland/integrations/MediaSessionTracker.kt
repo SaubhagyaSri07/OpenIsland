@@ -112,15 +112,7 @@ class MediaSessionTracker(private val context: Context, private val listener: Co
         }
         val album = md.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val artKey = chosen.packageName + title + artist + album
-        val (art, color) = artCache?.takeIf { it.first == artKey }?.let { it.second to it.third } ?: run {
-            val raw = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-            val scaled = raw?.let { scale(it) }
-            val c = scaled?.let { ColorUtil.dominantColor(it) }
-            artCache = Triple(artKey, scaled, c)
-            scaled to c
-        }
+        val (art, color) = artFor(chosen.packageName, md, artKey)
         val actions = state?.actions ?: 0L
         IslandStore.putActivity(
             MediaActivity(
@@ -151,6 +143,70 @@ class MediaSessionTracker(private val context: Context, private val listener: Co
     }
 
     private val lingerCheck = Runnable { publish() }
+
+    private var loadingUriFor: String? = null
+
+    /**
+     * Cover art for the current track. Tries, in order: bitmaps in the session metadata, the cover
+     * on the player's media notification, then an art URI loaded in the background. Only a found
+     * cover is cached, so art that arrives a moment after the track changes still shows up.
+     */
+    private fun artFor(pkg: String, md: MediaMetadata, key: String): Pair<Bitmap?, Int?> {
+        artCache?.takeIf { it.first == key && it.second != null }?.let { return it.second to it.third }
+        val raw = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: notificationArt(pkg)
+        if (raw != null) {
+            val scaled = scale(raw)
+            val c = ColorUtil.dominantColor(scaled)
+            artCache = Triple(key, scaled, c)
+            return scaled to c
+        }
+        val uri = listOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+        ).firstNotNullOfOrNull { k -> md.getString(k)?.takeIf { it.isNotBlank() } }
+        if (uri != null && loadingUriFor != key) loadUriArt(uri, key)
+        return null to null
+    }
+
+    private fun notificationArt(pkg: String): Bitmap? = runCatching {
+        val sbn = app.openisland.service.IslandNotificationListener.instance?.activeNotifications
+            ?.firstOrNull { it.packageName == pkg && it.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) }
+            ?: return null
+        val n = sbn.notification
+        n.getLargeIcon()?.loadDrawable(context)?.let { d ->
+            val w = d.intrinsicWidth.coerceIn(1, 512)
+            val h = d.intrinsicHeight.coerceIn(1, 512)
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(b)
+            d.setBounds(0, 0, w, h)
+            d.draw(canvas)
+            b
+        } ?: @Suppress("DEPRECATION") (n.extras.getParcelable(android.app.Notification.EXTRA_LARGE_ICON) as? Bitmap)
+    }.getOrNull()
+
+    /** Local (content:// or file://) art URIs only; OpenIsland doesn't use the internet. */
+    private fun loadUriArt(uri: String, key: String) {
+        val parsed = runCatching { android.net.Uri.parse(uri) }.getOrNull() ?: return
+        if (parsed.scheme !in setOf("content", "file", "android.resource")) return
+        loadingUriFor = key
+        Thread {
+            val bmp = runCatching {
+                context.contentResolver.openInputStream(parsed)?.use { input ->
+                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                    android.graphics.BitmapFactory.decodeStream(input, null, opts)
+                }
+            }.getOrNull()
+            handler.post {
+                if (bmp != null) {
+                    val scaled = scale(bmp)
+                    artCache = Triple(key, scaled, ColorUtil.dominantColor(scaled))
+                    publish()
+                }
+            }
+        }.start()
+    }
 
     /** How long a paused session stays in the island ("Collapse delay" setting). */
     private fun lingerMs(): Long = SettingsRepository.current.mediaCollapseDelaySec.let { if (it < 0) Long.MAX_VALUE else it * 1000L }
