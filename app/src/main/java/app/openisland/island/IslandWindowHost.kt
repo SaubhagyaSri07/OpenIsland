@@ -326,7 +326,14 @@ class IslandWindowHost(private val context: Context, private val windowType: Int
             // that follows hides it again.
             IslandStore.statusBarVisible.value = true
         } else {
-            r.rootWindowInsets?.let { IslandStore.statusBarVisible.value = it.isVisible(WindowInsets.Type.statusBars()) }
+            val fresh = runCatching { wm.currentWindowMetrics.windowInsets.isVisible(WindowInsets.Type.statusBars()) }.getOrNull()
+            if (app.openisland.BuildConfig.DEBUG) {
+                app.openisland.core.EventLog.log("status bar recheck: wm=$fresh view=${r.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars())}")
+            }
+            if (fresh == true) {
+                app.openisland.core.EventLog.log("status bar shown (recheck)")
+                IslandStore.statusBarVisible.value = true
+            }
         }
     }
 

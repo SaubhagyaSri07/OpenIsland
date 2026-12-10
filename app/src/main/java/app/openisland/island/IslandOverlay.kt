@@ -55,7 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
@@ -402,12 +402,20 @@ private fun Modifier.islandGestures(s: IslandSettings, expanded: Boolean): Modif
             val down = awaitFirstDown(requireUnconsumed = false)
             var last = down.position
             var childScrolled = false
+            var swiping = false
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed && change.positionChange() != Offset.Zero) childScrolled = true
+                val moved = change.positionChangeIgnoreConsumed() != Offset.Zero
+                if (change.isConsumed && moved && !swiping) childScrolled = true
                 last = change.position
                 if (!change.pressed) break
+                // Past the touch slop and nothing inside took it: this is a swipe on the island, so
+                // claim it (stops the same touch from also counting as a tap).
+                if (!childScrolled && moved && (last - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    swiping = true
+                    change.consume()
+                }
             }
             val held = (SystemClock.uptimeMillis() - down.uptimeMillis)
             val d = last - down.position

@@ -154,7 +154,7 @@ private fun SeekBar(fraction: Float, enabled: Boolean, colors: IslandColors, onD
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { o -> onDrag((o.x / size.width).coerceIn(0f, 1f)) },
-                            onHorizontalDrag = { change, _ -> onDrag((change.position.x / size.width).coerceIn(0f, 1f)) },
+                            onHorizontalDrag = { change, _ -> change.consume(); onDrag((change.position.x / size.width).coerceIn(0f, 1f)) },
                             onDragEnd = { onDone() },
                             onDragCancel = { onDone() },
                         )

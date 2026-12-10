@@ -253,7 +253,8 @@ run_features() {
   s=$(state p_open)
   expect "$s" expanded Activity "tap opens the music page"
   local t b mid
-  t=$(field "$s" island | cut -d, -f2); b=$(field "$s" island | cut -d, -f4); mid=$(( (t + b) / 2 ))
+  # Swipe across the title area (the progress bar row takes sideways drags for seeking).
+  t=$(field "$s" island | cut -d, -f2); b=$(field "$s" island | cut -d, -f4); mid=$(( t + (b - t) * 28 / 100 ))
   adb shell input swipe $((W * 3 / 4)) "$mid" $((W / 5)) "$mid" 250; sleep 1.2
   s=$(state p_next)
   if [ "$(field "$s" expanded)" != QuickPanel ]; then
@@ -415,17 +416,19 @@ run_settings() {
   echo "" >> "$SUMMARY"; echo "### Settings screens" >> "$SUMMARY"
   local name n
   for name in home permissions appearance notifications integrations gestures behaviour tools calibration diagnostics about widget; do
-    adb shell am force-stop "$PKG"
+    # NEW_TASK|CLEAR_TASK: a fresh settings screen without force-stopping the app (that would
+    # switch the accessibility service off).
     if [ "$name" = home ]; then
-      adb shell am start -n "$PKG/app.openisland.ui.MainActivity" > /dev/null
+      adb shell am start -W -f 0x10008000 -n "$PKG/app.openisland.ui.MainActivity" > /dev/null
     else
-      adb shell am start -n "$PKG/app.openisland.ui.MainActivity" --es app.openisland.SCREEN "$name" > /dev/null
+      adb shell am start -W -f 0x10008000 -n "$PKG/app.openisland.ui.MainActivity" --es app.openisland.SCREEN "$name" > /dev/null
     fi
-    sleep 2.5
+    for n in 1 2 3 4 5 6 7 8; do focus_window | grep -q "$PKG" && break; sleep 1; done
+    sleep 1.5
     shot "s-$name-1"
-    for n in 2 3; do adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 3 / 10)) 300; sleep 1; done
+    for n in 2 3; do adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 3 / 10)) 400; sleep 1; done
     shot "s-$name-2"
-    if focus_window | grep -q "$PKG"; then pass "settings: $name opens and scrolls"; else fail "settings: $name closed unexpectedly (focus: $(focus_window))"; fi
+    if focus_window | grep -q "$PKG"; then pass "settings: $name opens and scrolls"; else fail "settings: $name isn't in front (focus: $(focus_window))"; fi
   done
   home
 }

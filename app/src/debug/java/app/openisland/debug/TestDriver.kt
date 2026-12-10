@@ -191,6 +191,9 @@ object TestPlayer {
                 override fun onSkipToNext() { events += "next" }
                 override fun onSkipToPrevious() { events += "previous" }
             })
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+                ms.setSessionActivity(PendingIntent.getActivity(context, 1, launch, PendingIntent.FLAG_IMMUTABLE))
+            }
             ms.isActive = true
             session = ms
         }
