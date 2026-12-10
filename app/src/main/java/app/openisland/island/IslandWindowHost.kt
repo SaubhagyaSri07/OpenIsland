@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
 import app.openisland.settings.Gesture
+import app.openisland.core.IslandController
 import kotlinx.coroutines.launch
 
 /** Gives a ComposeView living in a WindowManager window the owners Compose expects. */

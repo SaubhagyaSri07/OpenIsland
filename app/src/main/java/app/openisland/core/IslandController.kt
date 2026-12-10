@@ -20,6 +20,7 @@ import app.openisland.integrations.VisualizerManager
 import app.openisland.island.IslandWindowHost
 import app.openisland.service.IslandAccessibilityService
 import app.openisland.service.IslandNotificationListener
+import app.openisland.settings.Gesture
 import app.openisland.settings.GestureAction
 import app.openisland.settings.GestureBinding
 import app.openisland.settings.HapticPattern
@@ -146,9 +147,9 @@ object IslandController {
      * A swipe on the island. When the island is open only swipe up does something (closes it);
      * left/right there belong to the pages.
      */
-    fun swipe(g: app.openisland.settings.Gesture, source: String = "") {
+    fun swipe(g: Gesture, source: String = "") {
         if (IslandStore.expanded.value != null) {
-            if (g == app.openisland.settings.Gesture.SWIPE_UP) {
+            if (g == Gesture.SWIPE_UP) {
                 EventLog.log("gesture SWIPE_UP -> close$source")
                 haptic()
                 IslandStore.collapse()
