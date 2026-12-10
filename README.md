@@ -109,6 +109,11 @@ OpenIsland's accessibility service only receives "which app is in front" events.
 </details>
 
 <details>
+<summary><b>My banking app (e.g. SBI YONO) says "suspicious accessibility service" and won't open</b></summary>
+Some banking and payment apps refuse to run while any accessibility service from outside the Play Store is switched on. Open <b>OpenIsland → Permissions</b> and tap <b>Turn off</b> next to <i>Accessibility service</i> (or switch it off in your phone's Accessibility settings), then open the banking app again. The island keeps working without it; only screenshots, lock screen, showing above the status bar and per-app hiding stop.
+</details>
+
+<details>
 <summary><b>The island doesn't appear</b></summary>
 Check that the switch on OpenIsland's home screen is on and that <i>Display over other apps</i> is allowed. Then open <b>Diagnostics & support → Service status</b> to see what's missing.
 </details>

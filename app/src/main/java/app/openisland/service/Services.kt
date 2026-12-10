@@ -263,6 +263,15 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    /**
+     * Switches this service off (Android only allows the user to switch it back on, in system settings).
+     * Offered because some banking apps refuse to run while a non-Play-Store accessibility service is on.
+     */
+    fun turnOff() {
+        EventLog.log("accessibility service turned off by user")
+        disableSelf()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         IslandController.onConfigurationChanged(newConfig)

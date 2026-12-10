@@ -60,6 +60,7 @@ import app.openisland.core.WidgetHostManager
 import app.openisland.integrations.Flashlight
 import app.openisland.integrations.Tools
 import app.openisland.integrations.VisualizerManager
+import app.openisland.service.IslandAccessibilityService
 import app.openisland.service.IslandServices
 import app.openisland.settings.AppFilterMode
 import app.openisland.settings.AppThemeMode
@@ -142,9 +143,22 @@ fun PermissionsScreen(refresh: Int) {
                 }
             }
         }
-        Section("Recommended", footer = "Accessibility is optional. With it the island draws above the status bar and can take screenshots, lock the screen and hide in apps you choose. It only listens for which app is open — it never reads the screen.") {
-            PermRow(Icons.Rounded.Accessibility, "Accessibility service", "Above status bar, screenshot, lock, per-app hiding.", a11y, optional = true) {
-                ctx.openSafely(Permissions.accessibilityIntent())
+        Section(
+            "Recommended",
+            footer = "Accessibility is optional. With it the island draws above the status bar and can take screenshots, lock the screen and hide in apps you choose. It only listens for which app is open — it never reads the screen.\n\n" +
+                "Banking and payment apps (for example SBI YONO) may refuse to open while an accessibility service from outside the Play Store is on, warning about a \u201csuspicious accessibility service\u201d. " +
+                "If that happens, turn it off here. The island keeps working without it; only the extras above stop."
+        ) {
+            if (a11yLive) {
+                RowBase("Accessibility service", "On. Turn off if a banking app refuses to open.", Icons.Rounded.Accessibility, iconTint = Success) {
+                    OutlinedButton(onClick = {
+                        IslandAccessibilityService.instance?.turnOff()
+                    }) { Text("Turn off") }
+                }
+            } else {
+                PermRow(Icons.Rounded.Accessibility, "Accessibility service", "Above status bar, screenshot, lock, per-app hiding.", a11y, optional = true) {
+                    ctx.openSafely(Permissions.accessibilityIntent())
+                }
             }
             Divider()
             PermRow(Icons.Rounded.BatterySaver, "Unrestricted battery", "Stops Android from killing the island in the background.", battery, optional = true) {
