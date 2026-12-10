@@ -272,6 +272,7 @@ run_features() {
   expect "$(state g_up)" media none "swipe up dismisses the music from the island"
 
   # --- an open card closes by itself after 3 s (default)
+  drv --es cmd media --es title CollapseSong --es art now; sleep 2
   s=$(state ac0)
   read -r cx cy <<< "$(island_centre "$s")"
   drv --es cmd autocollapse --es sec 3; sleep 0.5
