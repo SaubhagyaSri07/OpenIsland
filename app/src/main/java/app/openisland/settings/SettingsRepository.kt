@@ -25,11 +25,11 @@ object SettingsRepository {
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _settings.value = prefs.getString(KEY, null)?.let { runCatching { fromJson(it) }.getOrNull() } ?: IslandSettings()
+        _settings.value = (prefs.getString(KEY, null)?.let { runCatching { fromJson(it) }.getOrNull() } ?: IslandSettings()).sanitized()
     }
 
     fun update(transform: (IslandSettings) -> IslandSettings) {
-        val next = transform(_settings.value)
+        val next = transform(_settings.value).sanitized()
         _settings.value = next
         if (::prefs.isInitialized) prefs.edit().putString(KEY, toJson(next).toString()).apply()
     }
@@ -125,6 +125,9 @@ object SettingsRepository {
         val arr = optJSONArray(key) ?: return def
         return (0 until arr.length()).map { arr.getString(it) }.toSet()
     }
+
+    /** Visible for tests: parses a settings document (unknown or missing keys fall back to defaults). */
+    internal fun parse(text: String): IslandSettings = fromJson(text).sanitized()
 
     private fun fromJson(text: String): IslandSettings {
         val o = JSONObject(text)

@@ -181,6 +181,33 @@ data class IslandSettings(
     val widgetId: Int = -1,
 ) {
     fun isOn(i: Integration) = integrationEnabled[i] ?: true
+
+    /**
+     * Clamps every number into a range the UI can draw. Settings come from sliders, but also from
+     * imported backups and older versions, so nothing may be trusted to be in range.
+     */
+    fun sanitized(): IslandSettings = copy(
+        opacity = opacity.coerceIn(0.2f, 1f),
+        borderWidthDp = borderWidthDp.coerceIn(0f, 8f),
+        collapsedWidthDp = collapsedWidthDp.coerceIn(30f, 300f),
+        collapsedHeightDp = collapsedHeightDp.coerceIn(18f, 80f),
+        compactActivityWidthDp = compactActivityWidthDp.coerceIn(100f, 400f),
+        expandedWidthDp = expandedWidthDp.coerceIn(240f, 600f),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0f, 60f),
+        expandedCornerRadiusDp = expandedCornerRadiusDp.coerceIn(0f, 60f),
+        offsetXDp = offsetXDp.coerceIn(-300f, 300f),
+        offsetYDp = offsetYDp.coerceIn(-60f, 300f),
+        animationSpeed = animationSpeed.coerceIn(0.25f, 3f),
+        hideDurationSec = hideDurationSec.coerceIn(1, 3600),
+        autoCollapseSec = autoCollapseSec.coerceIn(0, 300),
+        notificationPillSec = notificationPillSec.coerceIn(1, 60),
+        notificationCardSec = notificationCardSec.coerceIn(1, 120),
+        eventDurationSec = eventDurationSec.coerceIn(0.5f, 30f),
+        chargingAnimationSec = chargingAnimationSec.coerceIn(0.5f, 30f),
+        lowBatteryThreshold = lowBatteryThreshold.coerceIn(1, 99),
+        mediaCollapseDelaySec = if (mediaCollapseDelaySec < 0) -1 else mediaCollapseDelaySec.coerceIn(1, 3600),
+        timerPresetsMin = timerPresetsMin.filter { it in 1..600 }.ifEmpty { listOf(1, 5, 10, 25) },
+    )
     fun gesture(g: Gesture) = gestures[g] ?: GestureBinding(GestureAction.NONE)
 
     companion object {

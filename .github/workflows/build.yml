@@ -20,7 +20,72 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Automatic checks: unit tests, a crash sweep over extreme settings, and screenshots of every
+  # island state and settings screen on several phone sizes. Nothing is released unless this passes.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests and record screenshots
+        run: |
+          chmod +x gradlew
+          ./gradlew recordRoborazziDebug --stacktrace --no-daemon
+
+      - name: Summary
+        if: always()
+        run: |
+          shots=$(find app/build/outputs/roborazzi -name '*.png' 2>/dev/null | wc -l)
+          tests=$(grep -ho 'tests="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | grep -o '[0-9]*' | paste -sd+ | bc)
+          failures=$(grep -ho 'failures="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | grep -o '[0-9]*' | paste -sd+ | bc)
+          {
+            echo "### Automatic checks"
+            echo "- Tests run: ${tests:-0}, failed: ${failures:-0}"
+            echo "- Screenshots rendered: $shots"
+            echo "- Gallery: https://github.com/${{ github.repository }}/tree/screenshots"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/build/outputs/roborazzi
+          if-no-files-found: ignore
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests
+
+      # Publishes the screenshots as a browsable gallery on the "screenshots" branch.
+      - name: Publish screenshot gallery
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 .github/scripts/make_gallery.py app/build/outputs/roborazzi "$RUNNER_TEMP/gallery" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          cd "$RUNNER_TEMP/gallery"
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Screenshots for ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -84,3 +149,5 @@ jobs:
             Already have OpenIsland? Just install this over it — your settings are kept.
 
             New here? Follow the [setup guide](https://github.com/${{ github.repository }}#install-in-2-minutes).
+
+            Screenshots of this build: https://github.com/${{ github.repository }}/tree/screenshots
