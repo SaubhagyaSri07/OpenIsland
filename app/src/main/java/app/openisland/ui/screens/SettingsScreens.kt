@@ -1,5 +1,8 @@
 package app.openisland.ui.screens
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.FlowRow
@@ -324,11 +327,11 @@ private fun SizeSection(s: IslandSettings) {
     val showCustom = custom || preset == null
     Section("Size") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val options = SizePreset.entries.map { it.label } + "Custom"
                 options.forEachIndexed { i, label ->
                     val selected = if (i < SizePreset.entries.size) !showCustom && preset == SizePreset.entries[i] else showCustom
-                    androidx.compose.material3.SegmentedButton(
+                    SegmentedButton(
                         selected = selected,
                         onClick = {
                             if (i < SizePreset.entries.size) {
@@ -338,7 +341,7 @@ private fun SizeSection(s: IslandSettings) {
                                 if (preset != SizePreset.entries[i]) Undo.offer("Size set to $label", before)
                             } else custom = true
                         },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
                         label = { Text(label, maxLines = 1) },
                     )
                 }
