@@ -84,9 +84,7 @@ fun MediaCard(m: MediaActivity, s: IslandSettings, colors: IslandColors) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // No scrolling title: basicMarquee takes sideways drags, which stopped the pages
-                    // from being swiped when the swipe started on the title.
-                    val marquee = Modifier
+                    val marquee = if (m.isPlaying && !reduce) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier
                     Column(Modifier.weight(1f)) {
                         IslandText(m.title, colors.text, 16, FontWeight.SemiBold, modifier = marquee)
                         IslandText(m.artist.ifBlank { m.appLabel }, colors.textDim, 13, modifier = marquee)
