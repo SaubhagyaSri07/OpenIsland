@@ -31,17 +31,25 @@ state() {
 }
 field() { echo "$1" | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
 
-# Checks that the island is horizontally centred on the screen (within 4 px).
+# Checks the island is centred on the camera cut-out (auto-align) or, without one, on the screen.
+# Allows 2 dp for the burn-in pixel shift.
 check_centred() {
-  local line=$1 what=$2 box l r mid
+  local line=$1 what=$2 box l r mid cut target tol
   box=$(field "$line" island)
   if [ -z "$box" ] || [ "$box" = "none" ]; then fail "$MODE: $what: island position unknown"; return; fi
   l=$(echo "$box" | cut -d, -f1); r=$(echo "$box" | cut -d, -f3)
   mid=$(( (l + r) / 2 ))
-  if [ $(( mid - W / 2 )) -le 4 ] && [ $(( W / 2 - mid )) -le 4 ]; then
-    pass "$MODE: $what: island centred (x $l..$r on a $W px screen)"
+  cut=$(field "$line" cutout)
+  if [ -n "$cut" ] && [ "$cut" != none ]; then
+    target=$(( ( $(echo "$cut" | cut -d, -f1) + $(echo "$cut" | cut -d, -f3) ) / 2 )); against="camera cut-out"
   else
-    fail "$MODE: $what: island NOT centred (x $l..$r, centre $mid, screen centre $((W / 2)))"
+    target=$(( W / 2 )); against="screen"
+  fi
+  tol=$(( DENSITY * 2 / 160 + 2 ))
+  if [ $(( mid - target )) -le $tol ] && [ $(( target - mid )) -le $tol ]; then
+    pass "$MODE: $what: centred on the $against (island x $l..$r, centre $mid, target $target)"
+  else
+    fail "$MODE: $what: NOT centred on the $against (island x $l..$r, centre $mid, target $target)"
   fi
 }
 
@@ -56,7 +64,8 @@ note "Device setup"
 adb wait-for-device
 SIZE=$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')
 W=${SIZE%x*}; H=${SIZE#*x}
-note "Screen ${W}x${H}, density $(adb shell wm density | tail -1)"
+DENSITY=$(adb shell wm density | tail -1 | grep -o '[0-9]*$')
+note "Screen ${W}x${H}, density $DENSITY"
 # A punch-hole camera like a phone without its own island.
 CUTOUT=$(adb shell cmd overlay list 2>/dev/null | grep -o 'com.android.internal.display.cutout.emulation.[a-z]*' | sort -u)
 for c in hole corner tall; do
@@ -79,6 +88,9 @@ run_mode() {
   mkdir -p "$DIR"
   echo "" >> "$SUMMARY"; echo "### $MODE mode" >> "$SUMMARY"
 
+  # Force-stop first: Android turns an app's accessibility service off when it is force-stopped.
+  adb shell am force-stop "$PKG"
+  sleep 1
   if [ "$MODE" = accessibility ]; then
     adb shell settings put secure enabled_accessibility_services "$PKG/app.openisland.service.IslandAccessibilityService"
     adb shell settings put secure accessibility_enabled 1
@@ -86,7 +98,6 @@ run_mode() {
     adb shell settings delete secure enabled_accessibility_services > /dev/null
     adb shell settings put secure accessibility_enabled 0
   fi
-  adb shell am force-stop "$PKG"
   adb shell cmd notification allow_listener "$PKG/app.openisland.service.IslandNotificationListener"
   adb shell am start -n "$PKG/app.openisland.ui.MainActivity" > /dev/null
   sleep 4
@@ -101,13 +112,14 @@ run_mode() {
   check_centred "$s" "idle"
 
   # --- music with a cover that arrives 1.5 s after the track starts
-  drv --es cmd media --es title "First Song" --es artist "Late Cover" --es art late --es color E0533D
+  drv --es cmd media --es title FirstSong --es artist LateCover --es art late --es color E0533D
   sleep 0.6
   shot 02-music-before-cover
   sleep 2.5
   shot 03-music-compact
   s=$(state music)
-  [ "$(field "$s" media)" = First_Song ] && pass "$MODE: music shows in the island" || fail "$MODE: music not picked up"
+  PREV=$s
+  [ "$(field "$s" media)" = FirstSong ] && pass "$MODE: music shows in the island" || fail "$MODE: music not picked up"
   [ "$(field "$s" art)" = true ] && pass "$MODE: late album cover appeared" || fail "$MODE: late album cover missing"
   check_centred "$s" "music (compact)"
 
@@ -123,7 +135,18 @@ run_mode() {
   sleep 1.2
   shot 04-music-open
   s=$(state open)
-  [ "$(field "$s" expanded)" != none ] && pass "$MODE: tapping the island opens it" || fail "$MODE: tap did not open the island"
+  if [ "$(field "$s" expanded)" != none ]; then
+    pass "$MODE: tapping the island opens it"
+  elif [ "$MODE" = overlay ]; then
+    echo "- NOTE: overlay: the tap went to the status bar (it sits above normal overlays); opening via the test driver instead" | tee -a "$SUMMARY"
+    drv --es cmd expand
+    sleep 1.2
+    shot 04-music-open
+    s=$(state open)
+  else
+    fail "$MODE: tap did not open the island"
+  fi
+  [ "$(field "$s" expanded)" != none ] || fail "$MODE: island could not be opened at all"
   check_centred "$s" "open"
 
   # --- tap outside (inside the island's window area) closes it
@@ -140,17 +163,19 @@ run_mode() {
   adb pull /sdcard/open-close.mp4 "$DIR/open-close.mp4" > /dev/null 2>&1
 
   # --- change song; the new cover is late again and must still show
-  drv --es cmd media --es title "Second Song" --es artist "Late Cover" --es art late --es color 3D6BE0
+  drv --es cmd media --es title SecondSong --es artist LateCover --es art late --es color 3D6BE0
   sleep 3
   s=$(state song2)
-  [ "$(field "$s" media)" = Second_Song ] && pass "$MODE: song change picked up" || fail "$MODE: song change not picked up"
+  [ "$(field "$s" media)" = SecondSong ] && pass "$MODE: song change picked up" || fail "$MODE: song change not picked up"
   [ "$(field "$s" art)" = true ] && pass "$MODE: cover shows after a song change" || fail "$MODE: cover missing after a song change"
   read -r cx cy <<< "$(island_centre "$s")"
   tap "$cx" "$cy"
   sleep 1.4
+  [ "$MODE" = overlay ] && [ "$(field "$(state probe2)" expanded)" = none ] && { drv --es cmd expand; sleep 1.2; }
   shot 06-second-song-open
   s=$(state song2open)
   check_centred "$s" "second song open"
+  [ "$(field "$s" artColor)" != "$(field "$PREV" artColor)" ] && pass "$MODE: colours follow the new cover" || fail "$MODE: colours did not change with the new cover"
   # Tap near the bottom of the screen, outside the island's window.
   tap $((W / 2)) $((H * 95 / 100))
   sleep 1

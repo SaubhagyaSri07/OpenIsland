@@ -44,12 +44,16 @@ class TestDriver : BroadcastReceiver() {
             "stop" -> TestPlayer.stop()
             "expand" -> IslandStore.expand(Expanded.Activity("media"))
             "collapse" -> IslandStore.collapse()
-            "dump" -> dump(intent.getStringExtra("label") ?: "state")
+            "dump" -> dump(context, intent.getStringExtra("label") ?: "state")
         }
     }
 
-    private fun dump(label: String) {
+    private fun dump(context: Context, label: String) {
         val r = IslandController.islandOnScreen()
+        val cutout = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
+            context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.windowInsets.displayCutout?.boundingRectTop
+                ?.takeIf { !it.isEmpty }
+        }.getOrNull() else null
         val media = IslandStore.activities.value.values.filterIsInstance<MediaActivity>().firstOrNull()
         val line = buildString {
             append("label=").append(label)
@@ -58,6 +62,7 @@ class TestDriver : BroadcastReceiver() {
             append(" window=").append(IslandController.windowModeName())
             append(" expanded=").append(IslandStore.expanded.value?.let { it::class.simpleName } ?: "none")
             append(" island=").append(r?.let { "${it.left},${it.top},${it.right},${it.bottom}" } ?: "none")
+            append(" cutout=").append(cutout?.let { "${it.left},${it.top},${it.right},${it.bottom}" } ?: "none")
             append(" media=").append(media?.title?.replace(' ', '_') ?: "none")
             append(" art=").append(media?.art != null)
             append(" artColor=").append(media?.artColor?.let { Integer.toHexString(it) } ?: "none")
