@@ -141,7 +141,28 @@ data class IslandState(
     val notification: NotificationItem? = null,
 )
 
+/**
+ * Plain-string names of every state. Parameterized tests list these (their parameter lists are
+ * built outside the Robolectric sandbox, where Android classes can't be created) and look the
+ * real state up inside the test.
+ */
+object StateNames {
+    val activityIds = listOf("media", "timer", "call", "rec", "nav", "dl", "live", "charging", "flashlight")
+    val transientNames = listOf(
+        "charging_started", "charging_stopped", "fully_charged", "low_battery", "sound_vibrate", "sound_silent",
+        "headphones", "flashlight_on", "volume", "timer_finished", "message",
+    )
+    val compact = listOf("idle") + activityIds.map { "compact_$it" } +
+        listOf("compact_media_with_timer_bubble", "compact_notification") + transientNames.map { "event_$it" }
+    val expanded = activityIds.map { "card_$it" } + listOf(
+        "card_notification", "card_quick_panel", "card_volume", "card_brightness", "card_flashlight", "card_widget_none", "card_timer_tools",
+    )
+    val all = compact + expanded
+}
+
 object States {
+    fun byName(name: String): IslandState = all.first { it.name == name }
+
     val compact: List<IslandState> = buildList {
         add(IslandState("idle", Focus.Idle))
         Samples.allActivities.forEach { a -> add(IslandState("compact_${a.id}", Focus.Activity(a, null))) }

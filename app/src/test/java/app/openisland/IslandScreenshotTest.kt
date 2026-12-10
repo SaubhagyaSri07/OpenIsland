@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = TestApp::class, qualifiers = Devices.PHONE)
-class IslandScreenshotTest(private val look: String, private val state: IslandState) {
+class IslandScreenshotTest(private val look: String, private val stateName: String) {
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -41,7 +41,8 @@ class IslandScreenshotTest(private val look: String, private val state: IslandSt
 
     @Test
     fun render() {
-        val s = LOOKS.getValue(look)
+        val s = looks().getValue(look)
+        val state = States.byName(stateName)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             val colors = rememberIslandColors(s, Samples.media.artColor.takeIf { state.focus.toString().contains("Media") })
@@ -57,7 +58,7 @@ class IslandScreenshotTest(private val look: String, private val state: IslandSt
     }
 
     companion object {
-        val LOOKS: Map<String, IslandSettings> = mapOf(
+        fun looks(): Map<String, IslandSettings> = mapOf(
             "dark" to IslandSettings(),
             "light" to IslandSettings(theme = IslandTheme.LIGHT),
             "outlined" to IslandSettings(style = IslandStyle.OUTLINE, theme = IslandTheme.AMOLED),
@@ -68,9 +69,9 @@ class IslandScreenshotTest(private val look: String, private val state: IslandSt
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}/{1}")
         fun params(): List<Array<Any>> = buildList {
             // Every state in the default look; a representative subset in the others.
-            States.all.forEach { add(arrayOf("dark", it)) }
-            val subset = States.all.filter { it.name in setOf("idle", "compact_media", "compact_notification", "event_charging_started", "card_media", "card_notification", "card_quick_panel") }
-            listOf("light", "outlined", "notch").forEach { look -> subset.forEach { add(arrayOf(look, it)) } }
+            StateNames.all.forEach { add(arrayOf<Any>("dark", it)) }
+            val subset = listOf("idle", "compact_media", "compact_notification", "event_charging_started", "card_media", "card_notification", "card_quick_panel")
+            listOf("light", "outlined", "notch").forEach { look -> subset.forEach { add(arrayOf<Any>(look, it)) } }
         }
     }
 }

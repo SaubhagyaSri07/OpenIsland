@@ -70,6 +70,11 @@ class LogicTest {
         assertEquals(IslandSettings().theme, s.theme)
     }
 
+    @Test
+    fun screenshotStateNamesMatchStates() {
+        assertEquals(StateNames.all, States.all.map { it.name })
+    }
+
     // ---------------- notifications ----------------
 
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
