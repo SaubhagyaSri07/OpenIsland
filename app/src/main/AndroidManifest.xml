@@ -31,6 +31,9 @@
     <!-- Package visibility for app pickers / launching apps (no QUERY_ALL_PACKAGES needed) -->
     <queries>
         <intent>
+            <action android:name="com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>

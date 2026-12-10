@@ -114,9 +114,9 @@ private fun Color.compositeOver(bg: Color): Color {
 
 /** Spring that respects the user's animation speed and bounciness. */
 fun <T> islandSpring(s: IslandSettings) = spring<T>(
-    // Bouncy but quick: settles in about 300 ms at normal speed.
-    dampingRatio = if (s.bouncyAnimations) 0.8f else Spring.DampingRatioNoBouncy,
-    stiffness = (850f * s.animationSpeed * s.animationSpeed).coerceIn(60f, 4000f)
+    // Smooth with a light settle: about 400 ms at normal speed.
+    dampingRatio = if (s.bouncyAnimations) 0.86f else Spring.DampingRatioNoBouncy,
+    stiffness = (480f * s.animationSpeed * s.animationSpeed).coerceIn(40f, 3000f)
 )
 
 fun durationMs(s: IslandSettings, base: Int) = (base / s.animationSpeed).toInt().coerceIn(40, 2000)

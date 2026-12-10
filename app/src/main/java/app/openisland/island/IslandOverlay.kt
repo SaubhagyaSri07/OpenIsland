@@ -1,5 +1,8 @@
 package app.openisland.island
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -119,34 +122,28 @@ fun IslandOverlay(host: IslandWindowHost) {
     val colors = rememberIslandColors(s, artColor)
 
     // Window sizing: grow once to a roomy fixed size before anything animates, let the animation run
-    // inside it, and shrink back to hugging the island only after it has settled.
+    // inside it, and shrink back to hugging the island only after it has settled. IslandFrame places
+    // the island in the same layout pass as the resize, so it never shows up in the wrong spot.
     val key = displayKey(focus, expanded)
     val isOpen = expanded != null
     LaunchedEffect(key, isOpen, visible) {
-        host.ensureRoom(if (isOpen) WindowMode.EXPANDED_ENVELOPE else WindowMode.COMPACT_ENVELOPE)
-        if (!isOpen) {
-            kotlinx.coroutines.delay(durationMs(s, 520).toLong())
-            host.setMode(WindowMode.TIGHT)
-        } else {
+        if (isOpen) {
             host.setMode(WindowMode.EXPANDED_ENVELOPE)
+        } else {
+            host.ensureRoom(WindowMode.COMPACT_ENVELOPE)
+            kotlinx.coroutines.delay(durationMs(s, 650).toLong())
+            host.setMode(WindowMode.TIGHT)
         }
     }
-    val mode by host.mode.collectAsState()
     val gravity by host.horizontalGravity.collectAsState()
     val align = when (gravity) {
-        android.view.Gravity.LEFT -> Alignment.TopStart
-        android.view.Gravity.RIGHT -> Alignment.TopEnd
-        else -> Alignment.TopCenter
+        android.view.Gravity.LEFT -> Alignment.Start
+        android.view.Gravity.RIGHT -> Alignment.End
+        else -> Alignment.CenterHorizontally
     }
-    val rootModifier = if (mode == WindowMode.TIGHT) Modifier else Modifier
-        .fillMaxSize()
-        // Tapping the empty part of the window around an open island closes it.
-        .pointerInput(isOpen) {
-            detectTapGestures(onTap = { if (isOpen) IslandStore.collapse() })
-        }
 
     IslandThemeProvider(s, colors) {
-      Box(rootModifier, contentAlignment = align) {
+      IslandFrame(align, onOutsideTap = { if (isOpen) IslandStore.collapse() }) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(durationMs(s, 200))) + scaleIn(initialScale = 0.6f, animationSpec = islandSpring(s)),
@@ -165,6 +162,36 @@ fun IslandOverlay(host: IslandWindowHost) {
             }
         }
       }
+    }
+}
+
+/**
+ * Lays out the island at the top of the window. In a wrap-content window it is exactly the island's
+ * size; in a fixed-size window it fills the window and puts the island at the top, aligned like the
+ * window itself. It decides in the same layout pass as a window resize, so nothing jumps.
+ * Taps on the empty area around the island call [onOutsideTap].
+ */
+@Composable
+private fun IslandFrame(align: Alignment.Horizontal, onOutsideTap: () -> Unit, content: @Composable () -> Unit) {
+    val bounds = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) } // read only on tap
+    val outsideTap by rememberUpdatedState(onOutsideTap)
+    androidx.compose.ui.layout.Layout(
+        content = content,
+        modifier = Modifier.pointerInput(Unit) {
+            detectTapGestures(onTap = { if (!bounds[0].contains(it)) outsideTap() })
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val w = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
+        val h = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+        layout(w, h) {
+            placeables.forEach { p ->
+                val x = align.align(p.width, w, layoutDirection)
+                bounds[0] = androidx.compose.ui.geometry.Rect(x.toFloat(), 0f, (x + p.width).toFloat(), p.height.toFloat())
+                p.place(x, 0)
+            }
+        }
     }
 }
 
@@ -281,9 +308,9 @@ fun IslandSurface(
             contentKey = { it.key },
             contentAlignment = Alignment.TopCenter,
             transitionSpec = {
-                (fadeIn(tween(durationMs(s, 150), delayMillis = durationMs(s, 40))) +
-                    scaleIn(initialScale = 0.96f, animationSpec = tween(durationMs(s, 200))))
-                    .togetherWith(fadeOut(tween(durationMs(s, 80))))
+                (fadeIn(tween(durationMs(s, 220), delayMillis = durationMs(s, 60))) +
+                    scaleIn(initialScale = 0.92f, animationSpec = tween(durationMs(s, 320), easing = FastOutSlowInEasing)))
+                    .togetherWith(fadeOut(tween(durationMs(s, 100))))
                     .using(SizeTransform(clip = true) { _, _ -> islandSpring(s) })
             },
             label = "island"

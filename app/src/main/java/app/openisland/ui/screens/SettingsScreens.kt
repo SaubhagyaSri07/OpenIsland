@@ -245,6 +245,23 @@ fun AppearanceScreen() {
             SliderRow("Expanded width", s.expandedWidthDp, 280f..480f, { v -> set { it.copy(expandedWidthDp = v) } }, { "${it.toInt()} dp" })
             SliderRow("Corner radius", s.cornerRadiusDp, 0f..40f, { v -> set { it.copy(cornerRadiusDp = v) } }, { "${it.toInt()} dp" })
             SliderRow("Expanded corner radius", s.expandedCornerRadiusDp, 8f..48f, { v -> set { it.copy(expandedCornerRadiusDp = v) } }, { "${it.toInt()} dp" })
+            val d = remember { IslandSettings() }
+            val isDefault = s.collapsedWidthDp == d.collapsedWidthDp && s.collapsedHeightDp == d.collapsedHeightDp &&
+                s.compactActivityWidthDp == d.compactActivityWidthDp && s.expandedWidthDp == d.expandedWidthDp &&
+                s.cornerRadiusDp == d.cornerRadiusDp && s.expandedCornerRadiusDp == d.expandedCornerRadiusDp
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    set {
+                        it.copy(
+                            collapsedWidthDp = d.collapsedWidthDp, collapsedHeightDp = d.collapsedHeightDp,
+                            compactActivityWidthDp = d.compactActivityWidthDp, expandedWidthDp = d.expandedWidthDp,
+                            cornerRadiusDp = d.cornerRadiusDp, expandedCornerRadiusDp = d.expandedCornerRadiusDp,
+                        )
+                    }
+                },
+                enabled = !isDefault,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+            ) { Text(if (isDefault) "Size is at default" else "Reset size to default") }
         }
 
         Section("Position", footer = "Auto-align centres the island on your front camera. Offsets are added on top.") {
@@ -254,6 +271,11 @@ fun AppearanceScreen() {
             }
             SliderRow("Horizontal offset", s.offsetXDp, -150f..150f, { v -> set { it.copy(offsetXDp = v) } }, { "${it.toInt()} dp" })
             SliderRow("Vertical offset", s.offsetYDp, -20f..120f, { v -> set { it.copy(offsetYDp = v) } }, { "${it.toInt()} dp" })
+            androidx.compose.material3.TextButton(
+                onClick = { set { it.copy(offsetXDp = 0f, offsetYDp = 0f) } },
+                enabled = s.offsetXDp != 0f || s.offsetYDp != 0f,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+            ) { Text("Reset position") }
         }
 
         Section("Settings app") {
