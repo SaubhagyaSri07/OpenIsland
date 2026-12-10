@@ -1,0 +1,121 @@
+
+### overlay mode
+- PASS: overlay: island is showing
+- PASS: overlay: idle: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: overlay: music shows in the island
+- PASS: overlay: late album cover appeared
+- PASS: overlay: music (compact): centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: overlay: first frames of opening: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: overlay: while opening: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- NOTE: overlay: the tap went to the status bar (it sits above normal overlays); opening via the test driver instead
+- PASS: overlay: open: centred on the camera cut-out (island x 78..1023, centre 550, target 551)
+- PASS: overlay: tapping outside closes it
+- PASS: overlay: right after closing: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: overlay: after closing settled: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: overlay: song change picked up
+- PASS: overlay: cover shows after a song change
+- PASS: overlay: second song open: centred on the camera cut-out (island x 78..1023, centre 550, target 551)
+- PASS: overlay: colours follow the new cover
+- PASS: overlay: tapping far outside closes it
+- PASS: overlay: a stale cover from the previous song is replaced by the right one
+- PASS: overlay: notification: centred on the camera cut-out (island x 131..971, centre 551, target 551)
+
+### accessibility mode
+- PASS: accessibility: island is showing
+- PASS: accessibility: running as accessibility overlay
+- PASS: accessibility: idle: centred on the camera cut-out (island x 393..708, centre 550, target 551)
+- PASS: accessibility: music shows in the island
+- PASS: accessibility: late album cover appeared
+- PASS: accessibility: music (compact): centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: accessibility: first frames of opening: centred on the camera cut-out (island x 158..943, centre 550, target 551)
+- PASS: accessibility: while opening: centred on the camera cut-out (island x 78..1023, centre 550, target 551)
+- PASS: accessibility: the island's window keeps its size while opening (1080x2040)
+- PASS: accessibility: tapping the island opens it
+- PASS: accessibility: open: centred on the camera cut-out (island x 78..1023, centre 550, target 551)
+- PASS: accessibility: tapping outside closes it
+- PASS: accessibility: right after closing: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: accessibility: after closing settled: centred on the camera cut-out (island x 288..813, centre 550, target 551)
+- PASS: accessibility: song change picked up
+- PASS: accessibility: cover shows after a song change
+- PASS: accessibility: second song open: centred on the camera cut-out (island x 78..1023, centre 550, target 551)
+- PASS: accessibility: colours follow the new cover
+- PASS: accessibility: tapping far outside closes it
+- PASS: accessibility: a stale cover from the previous song is replaced by the right one
+- PASS: accessibility: notification: centred on the camera cut-out (island x 104..997, centre 550, target 551)
+
+### Gestures, shortcuts and other features
+- PASS: swipe left on the island skips to the next track
+- NOTE: island log after swipe left: activity_-_MEDIA_app.openisland.debug|activity_+_MEDIA_app.openisland.debug|touch_down_397,59|touch_up_after_2_moves_at_117,59|swipe_-280,0_px|gesture_SWIPE_LEFT_->_NEXT_TRACK
+- PASS: swipe right goes to the previous track
+- PASS: swipe down opens the shortcuts
+- NOTE: island log after swipe down: gesture_SWIPE_RIGHT_->_PREVIOUS_TRACK|touch_down_277,59|gesture_SWIPE_DOWN_->_QUICK_PANEL_(taken_by_system)|touch_CANCEL_after_1_moves|pages_stopped_at_1_(0.00)|page_1_of_2
+- NOTE: double tap (does nothing by default) left the island: expanded=none
+- PASS: long press opens the playing app
+- PASS: swipe up dismisses the music from the island
+- PASS: tap opens the music card
+- PASS: an open card closes by itself after 3 s
+- PASS: tap opens the music page
+- NOTE: paging swipe at 28% of the card height didn't move: pages_stopped_at_0_(0.00)|page_0_of_2|touch_down_810,147|touch_up_after_5_moves_at_216,147|pages_touch:_5_moves,_claimed_above_0,_claimed_inside_4|swipe_-594,0_px_left_to_the_card
+- NOTE: paging swipe at 92% of the card height didn't move: swipe_594,0_px_left_to_the_card|page_0_of_2|pages_stopped_at_0_(0.00)|touch_down_810,438|touch_up_after_15_moves_at_216,438|swipe_-594,0_px_(open)
+- NOTE: paging worked at: 75%
+- PASS: swiping the open island moves to the shortcuts page
+- NOTE: island log after paging swipe: pages_scrolling|touch_up_after_7_moves_at_216,361|pages_touch:_7_moves,_claimed_above_0,_claimed_inside_7|swipe_-594,0_px_left_to_the_card|page_1_of_2|pages_stopped_at_1_(0.00)
+- PASS: paging doesn't skip the track
+- PASS: swiping back returns to the music page
+- PASS: Volume tile opens the volume card
+- PASS: Brightness tile opens the brightness card
+- PASS: Timer tile opens the timer card
+- PASS: Sound mode tile changes the ringer (2 -> 1)
+- PASS: Torch tile handled (the emulator has no flashlight; no crash)
+- PASS: Screenshot tile saves a screenshot
+- PASS: Notifications tile opens the notification shade
+- PASS: Recent apps tile opens recents
+- PASS: Hide tile hides the island
+- PASS: island comes back after hiding
+- PASS: Widget tile handled (no widget chosen; shows a hint, no crash)
+- PASS: Lock tile locks the phone
+- NOTE: keyguard: isKeyguardShowing=true
+- PASS: lock screen is detected
+- PASS: island stays off the lock screen (default setting)
+- PASS: island is back after unlocking
+- PASS: a chat message appears in the island
+- PASS: a reply sent from the island reaches the app
+- PASS: a running timer shows in the island
+- PASS: the island alerts when the timer finishes
+- PASS: tapping the alert dismisses it
+- PASS: a running stopwatch shows in the island
+- PASS: plugging in the charger shows charging
+- PASS: battery at 10% shows a low-battery alert
+- PASS: an incoming call shows in the island
+- PASS: an ongoing call shows in the island
+- PASS: call disappears after hanging up
+- PASS: landscape is detected
+- PASS: island hides in landscape (default setting)
+- PASS: island returns in portrait
+- PASS: features: after rotating back: centred on the camera cut-out (island x 290..815, centre 552, target 551)
+- PASS: island hides in full-screen apps when that setting is on
+- PASS: island returns after leaving the full-screen app
+
+### Settings screens
+- PASS: settings: home opens and scrolls
+- PASS: settings: look opens and scrolls
+- PASS: settings: activities opens and scrolls
+- PASS: settings: more opens and scrolls
+- PASS: settings: search opens and scrolls
+- PASS: settings: permissions opens and scrolls
+- PASS: settings: notifications opens and scrolls
+- PASS: settings: integrations opens and scrolls
+- PASS: settings: gestures opens and scrolls
+- PASS: settings: behaviour opens and scrolls
+- PASS: settings: tools opens and scrolls
+- PASS: settings: calibration opens and scrolls
+- PASS: settings: diagnostics opens and scrolls
+- PASS: settings: about opens and scrolls
+- PASS: settings: shortcuts opens and scrolls
+- PASS: settings: widget opens and scrolls
+
+### Stress test
+- PASS: 3000 random taps and swipes in the settings app: no crash or freeze
+- PASS: no crashes
+
+**All device checks passed.**
